@@ -5,6 +5,7 @@ import {fileURLToPath} from 'node:url'
 import {runSmoke, SMOKE_ENVIRONMENTS} from './src/smoke/smoke.js'
 import {runFilterTest, runCarsFilterTest} from './src/smoke/filter.js'
 import {runBannerTest} from './src/smoke/banners.js'
+import {runFormsTest} from './src/smoke/forms.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const HOST = process.env.SMOKE_HOST || '127.0.0.1'
@@ -24,6 +25,8 @@ let carsFilterRunning = false
 let carsFilterProgress = {phase: 'idle', total: 0, done: 0, current: null}
 let bannersRunning = false
 let bannersProgress = {phase: 'idle', total: 0, done: 0, current: null}
+let formsRunning = false
+let formsProgress = {phase: 'idle', total: 0, done: 0, current: null}
 
 function sendJson(res, status, data) {
     res.writeHead(status, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'})
@@ -65,6 +68,10 @@ const server = http.createServer(async (req, res) => {
 
         if (req.method === 'GET' && url.pathname === '/api/banners-progress') {
             return sendJson(res, 200, {running: bannersRunning, ...bannersProgress})
+        }
+
+        if (req.method === 'GET' && url.pathname === '/api/forms-progress') {
+            return sendJson(res, 200, {running: formsRunning, ...formsProgress})
         }
 
         if (req.method === 'GET' && url.pathname === '/api/progress') {
@@ -154,6 +161,25 @@ const server = http.createServer(async (req, res) => {
                 return sendJson(res, 200, result)
             } finally {
                 bannersRunning = false
+            }
+        }
+
+        if (req.method === 'POST' && url.pathname === '/api/forms-run') {
+            if (formsRunning) return sendJson(res, 409, {error: 'Проверка заявок уже выполняется'})
+
+            const body = await readJson(req)
+            formsRunning = true
+            formsProgress = {phase: 'starting', total: 0, done: 0, current: null}
+            try {
+                const result = await runFormsTest({
+                    environment: body.environment,
+                    onProgress: (state) => {
+                        formsProgress = state
+                    },
+                })
+                return sendJson(res, 200, result)
+            } finally {
+                formsRunning = false
             }
         }
 

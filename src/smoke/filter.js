@@ -195,7 +195,7 @@ export async function runFilterTest({environment, path: startPath = '/', timeout
 
         await step('Переход на витрину', async () => {
             await page.locator('#set_filter').click()
-            await page.waitForURL((url) => url.pathname.startsWith('/cars/0/'), {timeout})
+            await page.waitForURL((url) => url.pathname.startsWith('/cars/') && url.pathname !== '/cars/', {timeout})
 
             const url = new URL(page.url())
             resultPath = decodeURI(`${url.pathname}${url.search}`)

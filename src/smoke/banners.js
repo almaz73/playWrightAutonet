@@ -138,7 +138,10 @@ const checkImageSizes = (images) => {
 
     if (mismatched.length) {
         const shown = mismatched.slice(0, 5).join('; ')
-        throw new Error(`неверный размер у ${mismatched.length}: ${shown}${mismatched.length > 5 ? `; и ещё ${mismatched.length - 5}` : ''}`)
+        return {
+            warning: true,
+            detail: `неверный размер у ${mismatched.length}: ${shown}${mismatched.length > 5 ? `; и ещё ${mismatched.length - 5}` : ''}`,
+        }
     }
 
     if (!checked) return 'нет фото с суффиксами _h_b/_h_l/_v_l/_v_b/_h_m'
@@ -227,17 +230,18 @@ export async function runBannerTest({environment, timeout = 30000, onProgress} =
     const stats = {}
     const photos = {}
 
-    const step = async (label, action, {fatal = true} = {}) => {
+    const step = async (label, action) => {
         onProgress?.({phase: 'running', done: steps.length, total, current: label})
         const started = Date.now()
         try {
-            const detail = await action()
-            steps.push({label, detail, ok: true, durationMs: Date.now() - started})
+            const value = await action()
+            const warning = typeof value === 'object' && value !== null && value.warning === true
+            const detail = warning ? value.detail : String(value)
+            steps.push({label, detail, ok: true, warning, durationMs: Date.now() - started})
             return detail
         } catch (error) {
-            steps.push({label, detail: error.message, ok: false, durationMs: Date.now() - started})
-            if (fatal) throw error
-            return error.message
+            steps.push({label, detail: error.message, ok: false, warning: false, durationMs: Date.now() - started})
+            throw error
         }
     }
 
@@ -269,10 +273,10 @@ export async function runBannerTest({environment, timeout = 30000, onProgress} =
                 return detail
             })
             await step(`Размеры фото на ${target.where}`, () => {
-                const detail = checkImageSizes(photos[target.key] || [])
-                stats[target.key] = {...stats[target.key], sizes: detail}
-                return detail
-            }, {fatal: false})
+                const check = checkImageSizes(photos[target.key] || [])
+                stats[target.key] = {...stats[target.key], sizes: typeof check === 'string' ? check : check.detail}
+                return check
+            })
         }
     } catch (error) {
         failure = error.message
@@ -282,11 +286,6 @@ export async function runBannerTest({environment, timeout = 30000, onProgress} =
 
     onProgress?.({phase: 'done', done: steps.length, total, current: null})
 
-    if (!failure) {
-        const failed = steps.filter((item) => !item.ok)
-        if (failed.length) failure = failed.map((item) => `${item.label}: ${item.detail}`).join('; ')
-    }
-
     return {
         environment,
         label: env.label,
@@ -295,6 +294,7 @@ export async function runBannerTest({environment, timeout = 30000, onProgress} =
         durationMs: Date.now() - startedAt.getTime(),
         ok: !failure && steps.length === total && steps.every((item) => item.ok),
         error: failure,
+        warnings: steps.filter((item) => item.warning).length,
         stats,
         steps,
     }

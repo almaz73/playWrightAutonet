@@ -26,6 +26,11 @@
         .row { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; justify-content: space-between; }
         .group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
         .group-title { width: 100%; margin-bottom: 2px; font-size: 12px; font-weight: 600; color: #8a8a95; text-transform: uppercase; letter-spacing: .04em; }
+        .tests-grid { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 18px; }
+        label.check { display: flex; align-items: center; gap: 7px; min-width: 0; cursor: pointer; user-select: none; }
+        label.check input { flex: 0 0 auto; accent-color: #e22427; }
+        label.check span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        @media (max-width: 640px) { .tests-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
         label.option {
             display: inline-flex;
             align-items: center;
@@ -68,6 +73,7 @@
         .badge { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
         .badge.ok { background: #e7f6ec; color: #1e7e40; }
         .badge.fail { background: #fdeaea; color: #b32023; }
+        .badge.warn { background: #fff3d6; color: #9a5b00; }
         .result { border-top: 1px solid #ececf0; padding: 11px 0; }
         .result:last-child { border-bottom: 0; padding-bottom: 0; }
         .result-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -76,6 +82,7 @@
         .result-path:hover { text-decoration: underline; }
         .result-url { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8a8a95; font-size: 12px; }
         .result-url--wrap { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; color: #b32023; }
+        .result-url--warn { color: #9a5b00; }
         .result-status { flex: 0 0 44px; text-align: right; color: #555; font-size: 13px; font-variant-numeric: tabular-nums; }
         .result-time { flex: 0 0 76px; text-align: right; color: #555; font-size: 13px; font-variant-numeric: tabular-nums; }
         .progress-box { display: flex; align-items: center; gap: 12px; }
@@ -100,15 +107,47 @@
     <div class="muted">Playwright открывает главную, собирает внутренние ссылки из панели .main-nav menu и проверяет, что страницы отвечают 200 без ошибок JS. Внешние ссылки не проверяются.</div>
 
     <div class="card">
-        <div class="group">
+        <h2>Запуск всех тестов</h2>
+        <div class="muted">Отметьте нужные проверки — они выполнятся по очереди в выбранном окружении. Набор сохраняется в браузере. Результаты появятся ниже.</div>
+
+        <div class="group" style="margin-top: 16px">
             <span class="group-title">Окружение</span>
             <label v-for="env in environments" :key="env.value" class="option">
-                <input type="radio" name="environment" :value="env.value" v-model="environment">
+                <input type="radio" name="environment" :value="env.value" v-model="environment" :disabled="busy">
                 {{ env.label }}
             </label>
         </div>
 
+        <div class="group" style="margin-top: 16px">
+            <span class="group-title">Тесты</span>
+            <div class="tests-grid">
+                <label v-for="test in testDefs" :key="test.key" class="check" :title="test.label">
+                    <input type="checkbox" v-model="selectedTests[test.key]" :disabled="busy">
+                    <span>{{ test.label }}</span>
+                </label>
+            </div>
+        </div>
+
         <div class="row" style="margin-top: 20px">
+            <span class="muted" v-if="currentBase">{{ currentBase }}</span>
+            <button :disabled="batchDisabled" @click="runAll">
+                {{ batchRunning ? 'Выполняем…' : 'Запустить' }}
+            </button>
+        </div>
+
+        <div v-if="batchRunning" class="progress-box" style="margin-top: 16px">
+            <span class="spinner"></span>
+            <span>{{ batchProgressText }}</span>
+            <span class="muted" v-if="batchCurrent">{{ batchCurrent }}</span>
+        </div>
+    </div>
+
+    <template v-if="selectedTests.availability">
+    <div class="card">
+        <h2>Проверка доступности страниц</h2>
+        <div class="muted">Playwright открывает главную, собирает внутренние ссылки из панели .main-nav menu и проверяет, что страницы отвечают 200 без ошибок JS. Внешние ссылки не проверяются.</div>
+
+        <div class="row" style="margin-top: 16px">
             <span class="muted" v-if="currentBase">{{ currentBase }}</span>
             <button :disabled="!canRun" @click="run">
                 {{ running ? 'Проверяем…' : 'Проверить доступность страниц' }}
@@ -155,13 +194,15 @@
             </div>
         </div>
     </div>
+    </template>
 
+    <template v-if="selectedTests.filter">
     <div class="card">
         <h2>Проверка работы фильтра на главной странице</h2>
         <div class="muted">Playwright раскрывает расширенный фильтр на главной, выбирает марку, город, год от 2015 и руль, проверяет обновление счётчика найденных авто и переход на отфильтрованную витрину.</div>
         <div class="row" style="margin-top: 16px">
             <span class="muted" v-if="currentBase">{{ currentBase }}</span>
-            <button :disabled="filterRunning" @click="runFilter">
+            <button :disabled="filterRunning || batchRunning" @click="runFilter">
                 {{ filterRunning ? 'Проверяем…' : 'Проверить фильтр' }}
             </button>
         </div>
@@ -199,13 +240,15 @@
             </div>
         </div>
     </div>
+    </template>
 
+    <template v-if="selectedTests.carsFilter">
     <div class="card">
         <h2>Проверка работы фильтра на странице /cars</h2>
         <div class="muted">Playwright открывает каталог /cars, раскрывает расширенный фильтр, выбирает марку, город, год от 2015 и руль, проверяет обновление счётчика и витрины без перезагрузки и переход на отфильтрованный адрес.</div>
         <div class="row" style="margin-top: 16px">
             <span class="muted" v-if="currentBase">{{ currentBase }}</span>
-            <button :disabled="carsFilterRunning" @click="runCarsFilter">
+            <button :disabled="carsFilterRunning || batchRunning" @click="runCarsFilter">
                 {{ carsFilterRunning ? 'Проверяем…' : 'Проверить фильтр на /cars' }}
             </button>
         </div>
@@ -243,13 +286,15 @@
             </div>
         </div>
     </div>
+    </template>
 
+    <template v-if="selectedTests.banners">
     <div class="card">
         <h2>Проверка карусели баннеров</h2>
-        <div class="muted">Playwright открывает главную и /cars, проверяет, что карусель баннеров на своём месте, слайды со ссылками на акции, все фотографии отдаются сервером и их размеры соответствуют типу: _h_b — 1200×410, _h_l — 585×200, _v_l — 278×402, _v_b — 500×723, _h_m — 1201×501.</div>
+        <div class="muted">Playwright открывает главную и /cars, проверяет, что карусель баннеров на своём месте, слайды со ссылками на акции, все фотографии отдаются сервером и их размеры соответствуют типу: _h_b — 1200×410, _h_l — 585×200, _v_l — 278×402, _v_b — 500×723, _h_m — 1201×501. Несоответствие размеров выводится предупреждением и не считается ошибкой.</div>
         <div class="row" style="margin-top: 16px">
             <span class="muted" v-if="currentBase">{{ currentBase }}</span>
-            <button :disabled="bannersRunning" @click="runBanners">
+            <button :disabled="bannersRunning || batchRunning" @click="runBanners">
                 {{ bannersRunning ? 'Проверяем…' : 'Проверить баннеры' }}
             </button>
         </div>
@@ -270,6 +315,7 @@
             </span>
             <span class="muted">{{ bannersResult.label }} · {{ bannersResult.baseUrl }}</span>
             <span class="muted">Шагов: {{ bannersResult.steps.length }}</span>
+            <span class="muted" v-if="bannersResult.warnings">Предупреждений: {{ bannersResult.warnings }}</span>
             <span class="muted">Длительность: {{ bannersResult.durationMs }} мс</span>
             <button type="button" class="toggle" @click="bannersDetailsHidden = !bannersDetailsHidden">
                 {{ bannersDetailsHidden ? 'Показать' : 'Скрыть' }}
@@ -279,6 +325,52 @@
         <div v-show="!bannersDetailsHidden">
             <div v-for="(step, index) in bannersResult.steps" :key="index" class="result">
                 <div class="result-row">
+                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
+                    <span class="result-path">{{ step.label }}</span>
+                    <span class="result-url" :class="{'result-url--wrap': !step.ok || step.warning, 'result-url--warn': step.warning}">{{ step.detail }}</span>
+                    <span class="result-time">{{ step.durationMs }} мс</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    </template>
+
+    <template v-if="selectedTests.forms">
+    <div class="card">
+        <h2>Проверка наличия всех заявок</h2>
+        <div class="muted">Playwright обходит страницы меню, находит формы с согласием «Нажав кнопку «Отправить заявку» я даю согласие на обработку персональных данных» и проверяет, что чекбокс включается и выключается кликом. Отдельно проверяются выезжающие панели: «Заказать звонок» в хедере, осмотр и выкуп на карточке авто, заявки на сервисных страницах, франшиза, новые авто и формы на страницах акций.</div>
+        <div class="row" style="margin-top: 16px">
+            <span class="muted" v-if="currentBase">{{ currentBase }}</span>
+            <button :disabled="formsRunning || batchRunning" @click="runForms">
+                {{ formsRunning ? 'Проверяем…' : 'Проверить заявки' }}
+            </button>
+        </div>
+    </div>
+
+    <div v-if="formsError" class="error-box">{{ formsError }}</div>
+
+    <div v-if="formsRunning" class="card progress-box">
+        <span class="spinner"></span>
+        <span>{{ formsProgressText }}</span>
+        <span class="muted" v-if="formsProgress.current">{{ formsProgress.current }}</span>
+    </div>
+
+    <div v-if="formsResult" class="card">
+        <div class="summary">
+            <span class="badge" :class="formsResult.ok ? 'ok' : 'fail'">
+                {{ formsResult.ok ? 'Заявки работают' : 'Есть проблемы' }}
+            </span>
+            <span class="muted">{{ formsResult.label }} · {{ formsResult.baseUrl }}</span>
+            <span class="muted">Форм: {{ formsResult.stats.inline + formsResult.stats.panels }} на {{ formsResult.stats.pages }} стр.</span>
+            <span class="muted">Длительность: {{ formsResult.durationMs }} мс</span>
+            <button type="button" class="toggle" @click="formsDetailsHidden = !formsDetailsHidden">
+                {{ formsDetailsHidden ? 'Показать' : 'Скрыть' }}
+            </button>
+        </div>
+
+        <div v-show="!formsDetailsHidden">
+            <div v-for="(step, index) in formsResult.steps" :key="index" class="result">
+                <div class="result-row">
                     <span class="badge" :class="step.ok ? 'ok' : 'fail'">{{ step.ok ? 'OK' : 'Ошибка' }}</span>
                     <span class="result-path">{{ step.label }}</span>
                     <span class="result-url" :class="{'result-url--wrap': !step.ok}">{{ step.detail }}</span>
@@ -287,9 +379,10 @@
             </div>
         </div>
     </div>
+    </template>
 
-    <div v-if="!result && !filterResult && !carsFilterResult && !bannersResult && !running && !filterRunning && !carsFilterRunning && !bannersRunning" class="card empty">
-        Выберите окружение и нажмите «Проверить доступность страниц» — ссылки берутся из меню сайта автоматически.
+    <div v-if="!result && !filterResult && !carsFilterResult && !bannersResult && !formsResult && !running && !filterRunning && !carsFilterRunning && !bannersRunning && !formsRunning && !batchRunning" class="card empty">
+        Отметьте тесты в разделе «Запуск всех тестов» и нажмите «Запустить» — или запустите отдельную проверку.
     </div>
 </div>
 <script type="module" src="/app.js"></script>
