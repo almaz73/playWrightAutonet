@@ -23,6 +23,14 @@
             margin-top: 18px;
             box-shadow: 0 1px 6px rgba(137, 138, 154, .25);
         }
+        .card.test {
+            background: #fafafc;
+            border: 1px solid #e7e7ee;
+            border-left: 4px solid #e22427;
+            border-radius: 8px;
+            box-shadow: none;
+        }
+        .card.test h2 { font-size: 17px; }
         .row { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; justify-content: space-between; }
         .group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
         .group-title { width: 100%; margin-bottom: 2px; font-size: 12px; font-weight: 600; color: #8a8a95; text-transform: uppercase; letter-spacing: .04em; }
@@ -143,7 +151,7 @@
     </div>
 
     <template v-if="selectedTests.availability">
-    <div class="card">
+    <div class="card test">
         <h2>Проверка доступности страниц</h2>
         <div class="muted">Playwright открывает главную, собирает внутренние ссылки из панели .main-nav menu и проверяет, что страницы отвечают 200 без ошибок JS. Внешние ссылки не проверяются.</div>
 
@@ -197,7 +205,7 @@
     </template>
 
     <template v-if="selectedTests.filter">
-    <div class="card">
+    <div class="card test">
         <h2>Проверка работы фильтра на главной странице</h2>
         <div class="muted">Playwright раскрывает расширенный фильтр на главной, выбирает марку, город, год от 2015 и руль, проверяет обновление счётчика найденных авто и переход на отфильтрованную витрину.</div>
         <div class="row" style="margin-top: 16px">
@@ -243,7 +251,7 @@
     </template>
 
     <template v-if="selectedTests.carsFilter">
-    <div class="card">
+    <div class="card test">
         <h2>Проверка работы фильтра на странице /cars</h2>
         <div class="muted">Playwright открывает каталог /cars, раскрывает расширенный фильтр, выбирает марку, город, год от 2015 и руль, проверяет обновление счётчика и витрины без перезагрузки и переход на отфильтрованный адрес.</div>
         <div class="row" style="margin-top: 16px">
@@ -289,7 +297,7 @@
     </template>
 
     <template v-if="selectedTests.banners">
-    <div class="card">
+    <div class="card test">
         <h2>Проверка карусели баннеров</h2>
         <div class="muted">Playwright открывает главную и /cars, проверяет, что карусель баннеров на своём месте, слайды со ссылками на акции, все фотографии отдаются сервером и их размеры соответствуют типу: _h_b — 1200×410, _h_l — 585×200, _v_l — 278×402, _v_b — 500×723, _h_m — 1201×501. Несоответствие размеров выводится предупреждением и не считается ошибкой.</div>
         <div class="row" style="margin-top: 16px">
@@ -336,7 +344,7 @@
     </template>
 
     <template v-if="selectedTests.forms">
-    <div class="card">
+    <div class="card test">
         <h2>Проверка наличия всех заявок</h2>
         <div class="muted">Playwright обходит страницы меню, находит формы с согласием «Нажав кнопку «Отправить заявку» я даю согласие на обработку персональных данных» и проверяет, что чекбокс включается и выключается кликом. Отдельно проверяются выезжающие панели: «Заказать звонок» в хедере, осмотр и выкуп на карточке авто, заявки на сервисных страницах, франшиза, новые авто и формы на страницах акций.</div>
         <div class="row" style="margin-top: 16px">
