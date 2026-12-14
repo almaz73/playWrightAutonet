@@ -78,10 +78,13 @@ export async function runSmoke({environment, timeout = 30000, onProgress} = {}) 
         external = nav.external
         if (!nav.pages.length) throw new Error('В панели .main-nav menu не найдено внутренних ссылок')
 
-        const total = nav.pages.length
+        // главная проверяется первой: с неё читается меню, в списке ссылок её нет
+        const pages = [{path: '/', label: 'Главная страница'}, ...nav.pages.filter((page) => page.path !== '/')]
+
+        const total = pages.length
         onProgress?.({phase: 'checking', total, done: 0, current: null})
 
-        for (const [index, {path, label}] of nav.pages.entries()) {
+        for (const [index, {path, label}] of pages.entries()) {
             onProgress?.({phase: 'checking', total, done: index, current: label})
             const url = baseUrl + path
             const started = Date.now()

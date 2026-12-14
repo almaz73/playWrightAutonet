@@ -150,6 +150,53 @@
         </div>
     </div>
 
+    <template v-if="selectedTests.api">
+    <div class="card test">
+        <h2>Проверка API и данных каталога</h2>
+        <div class="muted">Проверяются /api/getList, /api/getListCount, /api/getCarCount, /api/getLatestCarArrivials и фильтрованная выдача: ответ 200, валидный JSON, совпадение счётчиков, у карточек есть марка, модель, ссылка, цена и фото. Год и пробег вне диапазона выводятся предупреждением.</div>
+        <div class="row" style="margin-top: 16px">
+            <span class="muted" v-if="currentBase">{{ currentBase }}</span>
+            <button :disabled="apiRunning || batchRunning" @click="runApi">
+                {{ apiRunning ? 'Проверяем…' : 'Проверить API и данные' }}
+            </button>
+        </div>
+    </div>
+
+    <div v-if="apiError" class="error-box">{{ apiError }}</div>
+
+    <div v-if="apiRunning" class="card progress-box">
+        <span class="spinner"></span>
+        <span>{{ apiProgressText }}</span>
+        <span class="muted" v-if="apiProgress.current">{{ apiProgress.current }}</span>
+    </div>
+
+    <div v-if="apiResult" class="card">
+        <div class="summary">
+            <span class="badge" :class="apiResult.ok ? 'ok' : 'fail'">
+                {{ apiResult.ok ? 'API и данные в порядке' : 'Есть проблемы' }}
+            </span>
+            <span class="muted">{{ apiResult.label }} · {{ apiResult.baseUrl }}</span>
+            <span class="muted" v-if="apiResult.totalCars">Авто: {{ apiResult.totalCars }}</span>
+            <span class="muted" v-if="apiResult.warnings">Предупреждений: {{ apiResult.warnings }}</span>
+            <span class="muted">Длительность: {{ apiResult.durationMs }} мс</span>
+            <button type="button" class="toggle" @click="apiDetailsHidden = !apiDetailsHidden">
+                {{ apiDetailsHidden ? 'Показать' : 'Скрыть' }}
+            </button>
+        </div>
+
+        <div v-show="!apiDetailsHidden">
+            <div v-for="(step, index) in apiResult.steps" :key="index" class="result">
+                <div class="result-row">
+                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
+                    <span class="result-path">{{ step.label }}</span>
+                    <span class="result-url" :class="{'result-url--wrap': !step.ok || step.warning, 'result-url--warn': step.warning}">{{ step.detail }}</span>
+                    <span class="result-time">{{ step.durationMs }} мс</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    </template>
+
     <template v-if="selectedTests.availability">
     <div class="card test">
         <h2>Проверка доступности страниц</h2>
@@ -389,7 +436,53 @@
     </div>
     </template>
 
-    <div v-if="!result && !filterResult && !carsFilterResult && !bannersResult && !formsResult && !running && !filterRunning && !carsFilterRunning && !bannersRunning && !formsRunning && !batchRunning" class="card empty">
+    <template v-if="selectedTests.subscription">
+    <div class="card test">
+        <h2>Проверка подписки на фильтр</h2>
+        <div class="muted">Playwright выбирает марку на /cars, сохраняет фильтр и открывает личную комнату, раскрывает форму «Присылать на e-mail», вводит almaz73@gmail.com, проходит капчу, отправляет подписку и проверяет статус. На почту должно прийти письмо-подтверждение.</div>
+        <div class="row" style="margin-top: 16px">
+            <span class="muted" v-if="currentBase">{{ currentBase }}</span>
+            <button :disabled="subscriptionRunning || batchRunning" @click="runSubscription">
+                {{ subscriptionRunning ? 'Проверяем…' : 'Проверить подписку' }}
+            </button>
+        </div>
+    </div>
+
+    <div v-if="subscriptionError" class="error-box">{{ subscriptionError }}</div>
+
+    <div v-if="subscriptionRunning" class="card progress-box">
+        <span class="spinner"></span>
+        <span>{{ subscriptionProgressText }}</span>
+        <span class="muted" v-if="subscriptionProgress.current">{{ subscriptionProgress.current }}</span>
+    </div>
+
+    <div v-if="subscriptionResult" class="card">
+        <div class="summary">
+            <span class="badge" :class="subscriptionResult.ok ? 'ok' : 'fail'">
+                {{ subscriptionResult.ok ? 'Подписка работает' : 'Есть проблемы' }}
+            </span>
+            <span class="muted">{{ subscriptionResult.label }} · {{ subscriptionResult.baseUrl }}</span>
+            <span class="muted">Адрес: {{ subscriptionResult.email }}</span>
+            <span class="muted">Длительность: {{ subscriptionResult.durationMs }} мс</span>
+            <button type="button" class="toggle" @click="subscriptionDetailsHidden = !subscriptionDetailsHidden">
+                {{ subscriptionDetailsHidden ? 'Показать' : 'Скрыть' }}
+            </button>
+        </div>
+
+        <div v-show="!subscriptionDetailsHidden">
+            <div v-for="(step, index) in subscriptionResult.steps" :key="index" class="result">
+                <div class="result-row">
+                    <span class="badge" :class="step.ok ? 'ok' : 'fail'">{{ step.ok ? 'OK' : 'Ошибка' }}</span>
+                    <span class="result-path">{{ step.label }}</span>
+                    <span class="result-url" :class="{'result-url--wrap': !step.ok}">{{ step.detail }}</span>
+                    <span class="result-time">{{ step.durationMs }} мс</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    </template>
+
+    <div v-if="!result && !filterResult && !carsFilterResult && !bannersResult && !formsResult && !subscriptionResult && !apiResult && !running && !filterRunning && !carsFilterRunning && !bannersRunning && !formsRunning && !subscriptionRunning && !apiRunning && !batchRunning" class="card empty">
         Отметьте тесты в разделе «Запуск всех тестов» и нажмите «Запустить» — или запустите отдельную проверку.
     </div>
 </div>

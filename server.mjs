@@ -6,6 +6,8 @@ import {runSmoke, SMOKE_ENVIRONMENTS} from './src/smoke/smoke.js'
 import {runFilterTest, runCarsFilterTest} from './src/smoke/filter.js'
 import {runBannerTest} from './src/smoke/banners.js'
 import {runFormsTest} from './src/smoke/forms.js'
+import {runSubscriptionTest} from './src/smoke/subscription.js'
+import {runApiTest} from './src/smoke/api.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const HOST = process.env.SMOKE_HOST || '127.0.0.1'
@@ -27,6 +29,10 @@ let bannersRunning = false
 let bannersProgress = {phase: 'idle', total: 0, done: 0, current: null}
 let formsRunning = false
 let formsProgress = {phase: 'idle', total: 0, done: 0, current: null}
+let subscriptionRunning = false
+let subscriptionProgress = {phase: 'idle', total: 0, done: 0, current: null}
+let apiRunning = false
+let apiProgress = {phase: 'idle', total: 0, done: 0, current: null}
 
 function sendJson(res, status, data) {
     res.writeHead(status, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'})
@@ -72,6 +78,14 @@ const server = http.createServer(async (req, res) => {
 
         if (req.method === 'GET' && url.pathname === '/api/forms-progress') {
             return sendJson(res, 200, {running: formsRunning, ...formsProgress})
+        }
+
+        if (req.method === 'GET' && url.pathname === '/api/subscription-progress') {
+            return sendJson(res, 200, {running: subscriptionRunning, ...subscriptionProgress})
+        }
+
+        if (req.method === 'GET' && url.pathname === '/api/data-progress') {
+            return sendJson(res, 200, {running: apiRunning, ...apiProgress})
         }
 
         if (req.method === 'GET' && url.pathname === '/api/progress') {
@@ -180,6 +194,44 @@ const server = http.createServer(async (req, res) => {
                 return sendJson(res, 200, result)
             } finally {
                 formsRunning = false
+            }
+        }
+
+        if (req.method === 'POST' && url.pathname === '/api/subscription-run') {
+            if (subscriptionRunning) return sendJson(res, 409, {error: 'Проверка подписки уже выполняется'})
+
+            const body = await readJson(req)
+            subscriptionRunning = true
+            subscriptionProgress = {phase: 'starting', total: 0, done: 0, current: null}
+            try {
+                const result = await runSubscriptionTest({
+                    environment: body.environment,
+                    onProgress: (state) => {
+                        subscriptionProgress = state
+                    },
+                })
+                return sendJson(res, 200, result)
+            } finally {
+                subscriptionRunning = false
+            }
+        }
+
+        if (req.method === 'POST' && url.pathname === '/api/data-run') {
+            if (apiRunning) return sendJson(res, 409, {error: 'Проверка API уже выполняется'})
+
+            const body = await readJson(req)
+            apiRunning = true
+            apiProgress = {phase: 'starting', total: 0, done: 0, current: null}
+            try {
+                const result = await runApiTest({
+                    environment: body.environment,
+                    onProgress: (state) => {
+                        apiProgress = state
+                    },
+                })
+                return sendJson(res, 200, result)
+            } finally {
+                apiRunning = false
             }
         }
 

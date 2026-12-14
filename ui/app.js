@@ -1,11 +1,13 @@
 import {computed, createApp, onMounted, ref, watch} from '/vue.js'
 
 const TEST_DEFS = [
+    {key: 'api', label: 'API и данные'},
     {key: 'availability', label: 'Доступность страниц'},
     {key: 'filter', label: 'Фильтр на главной'},
     {key: 'carsFilter', label: 'Фильтр на /cars'},
     {key: 'banners', label: 'Карусель баннеров'},
     {key: 'forms', label: 'Наличие всех заявок'},
+    {key: 'subscription', label: 'Подписка на фильтр'},
 ]
 const STORAGE_KEY = 'autonet-smoke-tests'
 
@@ -56,6 +58,18 @@ createApp({
         const formsProgress = ref({phase: 'idle', total: 0, done: 0, current: null})
         const formsDetailsHidden = ref(false)
         let formsTimer = null
+        const subscriptionRunning = ref(false)
+        const subscriptionResult = ref(null)
+        const subscriptionError = ref('')
+        const subscriptionProgress = ref({phase: 'idle', total: 0, done: 0, current: null})
+        const subscriptionDetailsHidden = ref(false)
+        let subscriptionTimer = null
+        const apiRunning = ref(false)
+        const apiResult = ref(null)
+        const apiError = ref('')
+        const apiProgress = ref({phase: 'idle', total: 0, done: 0, current: null})
+        const apiDetailsHidden = ref(false)
+        let apiTimer = null
         const selectedTests = ref(loadSelectedTests())
         const batchRunning = ref(false)
         const batchCurrent = ref('')
@@ -72,7 +86,7 @@ createApp({
 
         const currentBase = computed(() => environments.value.find((env) => env.value === environment.value)?.baseUrl || '')
         const canRun = computed(() => !running.value && !batchRunning.value)
-        const anyRunning = computed(() => running.value || filterRunning.value || carsFilterRunning.value || bannersRunning.value || formsRunning.value)
+        const anyRunning = computed(() => running.value || filterRunning.value || carsFilterRunning.value || bannersRunning.value || formsRunning.value || subscriptionRunning.value || apiRunning.value)
         const busy = computed(() => batchRunning.value || anyRunning.value)
         const selectedCount = computed(() => TEST_DEFS.filter((test) => selectedTests.value[test.key]).length)
         const batchDisabled = computed(() => busy.value || !selectedCount.value)
@@ -106,6 +120,18 @@ createApp({
             if (state.phase === 'starting') return 'Запускаем проверку заявок…'
             if (state.total) return `Страница ${Math.min(state.done + 1, state.total)} из ${state.total}`
             return 'Проверяем заявки…'
+        })
+        const subscriptionProgressText = computed(() => {
+            const state = subscriptionProgress.value
+            if (state.phase === 'starting') return 'Запускаем проверку подписки…'
+            if (state.total) return `Шаг ${Math.min(state.done + 1, state.total)} из ${state.total}`
+            return 'Проверяем подписку…'
+        })
+        const apiProgressText = computed(() => {
+            const state = apiProgress.value
+            if (state.phase === 'starting') return 'Запускаем проверку API…'
+            if (state.total) return `Шаг ${Math.min(state.done + 1, state.total)} из ${state.total}`
+            return 'Проверяем API…'
         })
 
         const formatDate = (value) => new Date(value).toLocaleString('ru-RU')
@@ -150,6 +176,24 @@ createApp({
             try {
                 const response = await fetch('/api/forms-progress', {cache: 'no-store'})
                 if (response.ok) formsProgress.value = await response.json()
+            } catch {
+                // следующий опрос повторит запрос
+            }
+        }
+
+        const pollSubscriptionProgress = async () => {
+            try {
+                const response = await fetch('/api/subscription-progress', {cache: 'no-store'})
+                if (response.ok) subscriptionProgress.value = await response.json()
+            } catch {
+                // следующий опрос повторит запрос
+            }
+        }
+
+        const pollApiProgress = async () => {
+            try {
+                const response = await fetch('/api/data-progress', {cache: 'no-store'})
+                if (response.ok) apiProgress.value = await response.json()
             } catch {
                 // следующий опрос повторит запрос
             }
@@ -291,13 +335,67 @@ createApp({
             }
         }
 
+        const runSubscription = async () => {
+            subscriptionRunning.value = true
+            subscriptionError.value = ''
+            subscriptionResult.value = null
+            subscriptionDetailsHidden.value = false
+            subscriptionProgress.value = {phase: 'starting', total: 0, done: 0, current: null}
+            subscriptionTimer = setInterval(pollSubscriptionProgress, 500)
+            pollSubscriptionProgress()
+            try {
+                const response = await fetch('/api/subscription-run', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({environment: environment.value}),
+                })
+                const data = await response.json()
+                if (!response.ok) throw new Error(data.error || 'Не удалось запустить проверку')
+                subscriptionResult.value = data
+            } catch (runError) {
+                subscriptionError.value = runError.message
+            } finally {
+                clearInterval(subscriptionTimer)
+                subscriptionTimer = null
+                subscriptionRunning.value = false
+            }
+        }
+
+        const runApi = async () => {
+            apiRunning.value = true
+            apiError.value = ''
+            apiResult.value = null
+            apiDetailsHidden.value = false
+            apiProgress.value = {phase: 'starting', total: 0, done: 0, current: null}
+            apiTimer = setInterval(pollApiProgress, 500)
+            pollApiProgress()
+            try {
+                const response = await fetch('/api/data-run', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({environment: environment.value}),
+                })
+                const data = await response.json()
+                if (!response.ok) throw new Error(data.error || 'Не удалось запустить проверку')
+                apiResult.value = data
+            } catch (runError) {
+                apiError.value = runError.message
+            } finally {
+                clearInterval(apiTimer)
+                apiTimer = null
+                apiRunning.value = false
+            }
+        }
+
         const runAll = async () => {
             const runners = {
+                api: runApi,
                 availability: run,
                 filter: runFilter,
                 carsFilter: runCarsFilter,
                 banners: runBanners,
                 forms: runForms,
+                subscription: runSubscription,
             }
             const queue = TEST_DEFS.filter((test) => selectedTests.value[test.key])
             if (!queue.length || busy.value) return
@@ -313,6 +411,10 @@ createApp({
             bannersError.value = ''
             formsResult.value = null
             formsError.value = ''
+            subscriptionResult.value = null
+            subscriptionError.value = ''
+            apiResult.value = null
+            apiError.value = ''
 
             batchRunning.value = true
             batchDone.value = 0
@@ -370,6 +472,18 @@ createApp({
             formsProgress,
             formsDetailsHidden,
             formsProgressText,
+            subscriptionRunning,
+            subscriptionResult,
+            subscriptionError,
+            subscriptionProgress,
+            subscriptionDetailsHidden,
+            subscriptionProgressText,
+            apiRunning,
+            apiResult,
+            apiError,
+            apiProgress,
+            apiDetailsHidden,
+            apiProgressText,
             currentBase,
             canRun,
             formatDate,
@@ -378,6 +492,8 @@ createApp({
             runCarsFilter,
             runBanners,
             runForms,
+            runSubscription,
+            runApi,
         }
     },
 }).mount('#app')
