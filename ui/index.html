@@ -338,6 +338,98 @@
     </div>
     </template>
 
+    <template v-if="selectedTests.seo">
+    <div class="card test">
+        <h2>Проверка SEO-минимума</h2>
+        <div class="muted">На главной, /cars, бренд-странице и карточке проверяются: непустые title, description и canonical, ровно один непустой H1, отсутствие null/undefined в заголовках. Canonical, ведущий на другой адрес, — предупреждение.</div>
+        <div class="row" style="margin-top: 16px">
+            <span class="muted" v-if="currentBase">{{ currentBase }}</span>
+            <button :disabled="seoRunning || batchRunning" @click="runSeo">
+                {{ seoRunning ? 'Проверяем…' : 'Проверить SEO' }}
+            </button>
+        </div>
+    </div>
+
+    <div v-if="seoError" class="error-box">{{ seoError }}</div>
+
+    <div v-if="seoRunning" class="card progress-box">
+        <span class="spinner"></span>
+        <span>{{ seoProgressText }}</span>
+        <span class="muted" v-if="seoProgress.current">{{ seoProgress.current }}</span>
+    </div>
+
+    <div v-if="seoResult" class="card">
+        <div class="summary">
+            <span class="badge" :class="seoResult.ok ? 'ok' : 'fail'">
+                {{ seoResult.ok ? 'SEO в порядке' : 'Есть проблемы' }}
+            </span>
+            <span class="muted">{{ seoResult.label }} · {{ seoResult.baseUrl }}</span>
+            <span class="muted" v-if="seoResult.warnings">Предупреждений: {{ seoResult.warnings }}</span>
+            <span class="muted">Длительность: {{ seoResult.durationMs }} мс</span>
+            <button type="button" class="toggle" @click="seoDetailsHidden = !seoDetailsHidden">
+                {{ seoDetailsHidden ? 'Показать' : 'Скрыть' }}
+            </button>
+        </div>
+
+        <div v-show="!seoDetailsHidden">
+            <div v-for="(step, index) in seoResult.steps" :key="index" class="result">
+                <div class="result-row">
+                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
+                    <span class="result-path">{{ step.label }}</span>
+                    <span class="result-url" :class="{'result-url--wrap': !step.ok || step.warning, 'result-url--warn': step.warning}">{{ step.detail }}</span>
+                    <span class="result-time">{{ step.durationMs }} мс</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    </template>
+
+    <template v-if="selectedTests.redirects">
+    <div class="card test">
+        <h2>Проверка 404 и редиректов</h2>
+        <div class="muted">Несуществующий путь должен отдавать 404-страницу (не 500 и не 200), http-версия — 301 на https, а старые адреса — 301 на актуальный адрес, который открывается 200. Проверяются: дубль /index.html, рекламная метка yclid и кириллическая «с» в слаге.</div>
+        <div class="row" style="margin-top: 16px">
+            <span class="muted" v-if="currentBase">{{ currentBase }}</span>
+            <button :disabled="redirectsRunning || batchRunning" @click="runRedirects">
+                {{ redirectsRunning ? 'Проверяем…' : 'Проверить редиректы' }}
+            </button>
+        </div>
+    </div>
+
+    <div v-if="redirectsError" class="error-box">{{ redirectsError }}</div>
+
+    <div v-if="redirectsRunning" class="card progress-box">
+        <span class="spinner"></span>
+        <span>{{ redirectsProgressText }}</span>
+        <span class="muted" v-if="redirectsProgress.current">{{ redirectsProgress.current }}</span>
+    </div>
+
+    <div v-if="redirectsResult" class="card">
+        <div class="summary">
+            <span class="badge" :class="redirectsResult.ok ? 'ok' : 'fail'">
+                {{ redirectsResult.ok ? 'Редиректы в порядке' : 'Есть проблемы' }}
+            </span>
+            <span class="muted">{{ redirectsResult.label }} · {{ redirectsResult.baseUrl }}</span>
+            <span class="muted" v-if="redirectsResult.warnings">Предупреждений: {{ redirectsResult.warnings }}</span>
+            <span class="muted">Длительность: {{ redirectsResult.durationMs }} мс</span>
+            <button type="button" class="toggle" @click="redirectsDetailsHidden = !redirectsDetailsHidden">
+                {{ redirectsDetailsHidden ? 'Показать' : 'Скрыть' }}
+            </button>
+        </div>
+
+        <div v-show="!redirectsDetailsHidden">
+            <div v-for="(step, index) in redirectsResult.steps" :key="index" class="result">
+                <div class="result-row">
+                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
+                    <span class="result-path">{{ step.label }}</span>
+                    <span class="result-url" :class="{'result-url--wrap': !step.ok || step.warning, 'result-url--warn': step.warning}">{{ step.detail }}</span>
+                    <span class="result-time">{{ step.durationMs }} мс</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    </template>
+
     <template v-if="selectedTests.availability">
     <div class="card test">
         <h2>Проверка доступности страниц</h2>
@@ -623,7 +715,7 @@
     </div>
     </template>
 
-    <div v-if="!result && !filterResult && !carsFilterResult && !bannersResult && !formsResult && !subscriptionResult && !apiResult && !cardResult && !cityResult && !feedsResult && !running && !filterRunning && !carsFilterRunning && !bannersRunning && !formsRunning && !subscriptionRunning && !apiRunning && !cardRunning && !cityRunning && !feedsRunning && !batchRunning" class="card empty">
+    <div v-if="!result && !filterResult && !carsFilterResult && !bannersResult && !formsResult && !subscriptionResult && !apiResult && !cardResult && !cityResult && !feedsResult && !seoResult && !redirectsResult && !running && !filterRunning && !carsFilterRunning && !bannersRunning && !formsRunning && !subscriptionRunning && !apiRunning && !cardRunning && !cityRunning && !feedsRunning && !seoRunning && !redirectsRunning && !batchRunning" class="card empty">
         Отметьте тесты в разделе «Запуск всех тестов» и нажмите «Запустить» — или запустите отдельную проверку.
     </div>
 </div>

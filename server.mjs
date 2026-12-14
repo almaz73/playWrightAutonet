@@ -11,6 +11,8 @@ import {runApiTest} from './src/smoke/api.js'
 import {runCardTest} from './src/smoke/card.js'
 import {runCityTest} from './src/smoke/city.js'
 import {runFeedsTest} from './src/smoke/feeds.js'
+import {runSeoTest} from './src/smoke/seo.js'
+import {runRedirectsTest} from './src/smoke/redirects.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const HOST = process.env.SMOKE_HOST || '127.0.0.1'
@@ -42,6 +44,10 @@ let cityRunning = false
 let cityProgress = {phase: 'idle', total: 0, done: 0, current: null}
 let feedsRunning = false
 let feedsProgress = {phase: 'idle', total: 0, done: 0, current: null}
+let seoRunning = false
+let seoProgress = {phase: 'idle', total: 0, done: 0, current: null}
+let redirectsRunning = false
+let redirectsProgress = {phase: 'idle', total: 0, done: 0, current: null}
 
 function sendJson(res, status, data) {
     res.writeHead(status, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'})
@@ -107,6 +113,14 @@ const server = http.createServer(async (req, res) => {
 
         if (req.method === 'GET' && url.pathname === '/api/feeds-progress') {
             return sendJson(res, 200, {running: feedsRunning, ...feedsProgress})
+        }
+
+        if (req.method === 'GET' && url.pathname === '/api/seo-progress') {
+            return sendJson(res, 200, {running: seoRunning, ...seoProgress})
+        }
+
+        if (req.method === 'GET' && url.pathname === '/api/redirects-progress') {
+            return sendJson(res, 200, {running: redirectsRunning, ...redirectsProgress})
         }
 
         if (req.method === 'GET' && url.pathname === '/api/progress') {
@@ -310,6 +324,44 @@ const server = http.createServer(async (req, res) => {
                 return sendJson(res, 200, result)
             } finally {
                 feedsRunning = false
+            }
+        }
+
+        if (req.method === 'POST' && url.pathname === '/api/seo-run') {
+            if (seoRunning) return sendJson(res, 409, {error: 'Проверка SEO уже выполняется'})
+
+            const body = await readJson(req)
+            seoRunning = true
+            seoProgress = {phase: 'starting', total: 0, done: 0, current: null}
+            try {
+                const result = await runSeoTest({
+                    environment: body.environment,
+                    onProgress: (state) => {
+                        seoProgress = state
+                    },
+                })
+                return sendJson(res, 200, result)
+            } finally {
+                seoRunning = false
+            }
+        }
+
+        if (req.method === 'POST' && url.pathname === '/api/redirects-run') {
+            if (redirectsRunning) return sendJson(res, 409, {error: 'Проверка редиректов уже выполняется'})
+
+            const body = await readJson(req)
+            redirectsRunning = true
+            redirectsProgress = {phase: 'starting', total: 0, done: 0, current: null}
+            try {
+                const result = await runRedirectsTest({
+                    environment: body.environment,
+                    onProgress: (state) => {
+                        redirectsProgress = state
+                    },
+                })
+                return sendJson(res, 200, result)
+            } finally {
+                redirectsRunning = false
             }
         }
 

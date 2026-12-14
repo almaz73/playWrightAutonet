@@ -5,6 +5,8 @@ const TEST_DEFS = [
     {key: 'card', label: 'Карточка автомобиля'},
     {key: 'city', label: 'Переключение города'},
     {key: 'feeds', label: 'Sitemap и YML-фид'},
+    {key: 'seo', label: 'SEO-минимум'},
+    {key: 'redirects', label: '404 и редиректы'},
     {key: 'availability', label: 'Доступность страниц'},
     {key: 'filter', label: 'Фильтр на главной'},
     {key: 'carsFilter', label: 'Фильтр на /cars'},
@@ -91,6 +93,18 @@ createApp({
         const feedsProgress = ref({phase: 'idle', total: 0, done: 0, current: null})
         const feedsDetailsHidden = ref(false)
         let feedsTimer = null
+        const seoRunning = ref(false)
+        const seoResult = ref(null)
+        const seoError = ref('')
+        const seoProgress = ref({phase: 'idle', total: 0, done: 0, current: null})
+        const seoDetailsHidden = ref(false)
+        let seoTimer = null
+        const redirectsRunning = ref(false)
+        const redirectsResult = ref(null)
+        const redirectsError = ref('')
+        const redirectsProgress = ref({phase: 'idle', total: 0, done: 0, current: null})
+        const redirectsDetailsHidden = ref(false)
+        let redirectsTimer = null
         const selectedTests = ref(loadSelectedTests())
         const batchRunning = ref(false)
         const batchCurrent = ref('')
@@ -107,7 +121,7 @@ createApp({
 
         const currentBase = computed(() => environments.value.find((env) => env.value === environment.value)?.baseUrl || '')
         const canRun = computed(() => !running.value && !batchRunning.value)
-        const anyRunning = computed(() => running.value || filterRunning.value || carsFilterRunning.value || bannersRunning.value || formsRunning.value || subscriptionRunning.value || apiRunning.value || cardRunning.value || cityRunning.value || feedsRunning.value)
+        const anyRunning = computed(() => running.value || filterRunning.value || carsFilterRunning.value || bannersRunning.value || formsRunning.value || subscriptionRunning.value || apiRunning.value || cardRunning.value || cityRunning.value || feedsRunning.value || seoRunning.value || redirectsRunning.value)
         const busy = computed(() => batchRunning.value || anyRunning.value)
         const selectedCount = computed(() => TEST_DEFS.filter((test) => selectedTests.value[test.key]).length)
         const batchDisabled = computed(() => busy.value || !selectedCount.value)
@@ -171,6 +185,18 @@ createApp({
             if (state.phase === 'starting') return 'Запускаем проверку фидов…'
             if (state.total) return `Шаг ${Math.min(state.done + 1, state.total)} из ${state.total}`
             return 'Проверяем фиды…'
+        })
+        const seoProgressText = computed(() => {
+            const state = seoProgress.value
+            if (state.phase === 'starting') return 'Запускаем проверку SEO…'
+            if (state.total) return `Страница ${Math.min(state.done + 1, state.total)} из ${state.total}`
+            return 'Проверяем SEO…'
+        })
+        const redirectsProgressText = computed(() => {
+            const state = redirectsProgress.value
+            if (state.phase === 'starting') return 'Запускаем проверку редиректов…'
+            if (state.total) return `Проверка ${Math.min(state.done + 1, state.total)} из ${state.total}`
+            return 'Проверяем редиректы…'
         })
 
         const formatDate = (value) => new Date(value).toLocaleString('ru-RU')
@@ -260,6 +286,24 @@ createApp({
             try {
                 const response = await fetch('/api/feeds-progress', {cache: 'no-store'})
                 if (response.ok) feedsProgress.value = await response.json()
+            } catch {
+                // следующий опрос повторит запрос
+            }
+        }
+
+        const pollSeoProgress = async () => {
+            try {
+                const response = await fetch('/api/seo-progress', {cache: 'no-store'})
+                if (response.ok) seoProgress.value = await response.json()
+            } catch {
+                // следующий опрос повторит запрос
+            }
+        }
+
+        const pollRedirectsProgress = async () => {
+            try {
+                const response = await fetch('/api/redirects-progress', {cache: 'no-store'})
+                if (response.ok) redirectsProgress.value = await response.json()
             } catch {
                 // следующий опрос повторит запрос
             }
@@ -531,12 +575,66 @@ createApp({
             }
         }
 
+        const runSeo = async () => {
+            seoRunning.value = true
+            seoError.value = ''
+            seoResult.value = null
+            seoDetailsHidden.value = false
+            seoProgress.value = {phase: 'starting', total: 0, done: 0, current: null}
+            seoTimer = setInterval(pollSeoProgress, 500)
+            pollSeoProgress()
+            try {
+                const response = await fetch('/api/seo-run', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({environment: environment.value}),
+                })
+                const data = await response.json()
+                if (!response.ok) throw new Error(data.error || 'Не удалось запустить проверку')
+                seoResult.value = data
+            } catch (runError) {
+                seoError.value = runError.message
+            } finally {
+                clearInterval(seoTimer)
+                seoTimer = null
+                seoRunning.value = false
+            }
+        }
+
+        const runRedirects = async () => {
+            redirectsRunning.value = true
+            redirectsError.value = ''
+            redirectsResult.value = null
+            redirectsDetailsHidden.value = false
+            redirectsProgress.value = {phase: 'starting', total: 0, done: 0, current: null}
+            redirectsTimer = setInterval(pollRedirectsProgress, 500)
+            pollRedirectsProgress()
+            try {
+                const response = await fetch('/api/redirects-run', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({environment: environment.value}),
+                })
+                const data = await response.json()
+                if (!response.ok) throw new Error(data.error || 'Не удалось запустить проверку')
+                redirectsResult.value = data
+            } catch (runError) {
+                redirectsError.value = runError.message
+            } finally {
+                clearInterval(redirectsTimer)
+                redirectsTimer = null
+                redirectsRunning.value = false
+            }
+        }
+
         const runAll = async () => {
             const runners = {
                 api: runApi,
                 card: runCard,
                 city: runCity,
                 feeds: runFeeds,
+                seo: runSeo,
+                redirects: runRedirects,
                 availability: run,
                 filter: runFilter,
                 carsFilter: runCarsFilter,
@@ -568,6 +666,10 @@ createApp({
             cityError.value = ''
             feedsResult.value = null
             feedsError.value = ''
+            seoResult.value = null
+            seoError.value = ''
+            redirectsResult.value = null
+            redirectsError.value = ''
 
             batchRunning.value = true
             batchDone.value = 0
@@ -655,6 +757,18 @@ createApp({
             feedsProgress,
             feedsDetailsHidden,
             feedsProgressText,
+            seoRunning,
+            seoResult,
+            seoError,
+            seoProgress,
+            seoDetailsHidden,
+            seoProgressText,
+            redirectsRunning,
+            redirectsResult,
+            redirectsError,
+            redirectsProgress,
+            redirectsDetailsHidden,
+            redirectsProgressText,
             currentBase,
             canRun,
             formatDate,
@@ -668,6 +782,8 @@ createApp({
             runCard,
             runCity,
             runFeeds,
+            runSeo,
+            runRedirects,
         }
     },
 }).mount('#app')
