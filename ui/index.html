@@ -291,6 +291,53 @@
     </div>
     </template>
 
+    <template v-if="selectedTests.feeds">
+    <div class="card test">
+        <h2>Проверка Sitemap и YML-фида</h2>
+        <div class="muted">sitemap.xml и yml.xml должны отдаваться с кодом 200 и быть валидным XML, без ///-адресов; 15 случайных URL из карты сайта должны отвечать 200, а число offer в YML — сходиться с каталогом.</div>
+        <div class="row" style="margin-top: 16px">
+            <span class="muted" v-if="currentBase">{{ currentBase }}</span>
+            <button :disabled="feedsRunning || batchRunning" @click="runFeeds">
+                {{ feedsRunning ? 'Проверяем…' : 'Проверить фиды' }}
+            </button>
+        </div>
+    </div>
+
+    <div v-if="feedsError" class="error-box">{{ feedsError }}</div>
+
+    <div v-if="feedsRunning" class="card progress-box">
+        <span class="spinner"></span>
+        <span>{{ feedsProgressText }}</span>
+        <span class="muted" v-if="feedsProgress.current">{{ feedsProgress.current }}</span>
+    </div>
+
+    <div v-if="feedsResult" class="card">
+        <div class="summary">
+            <span class="badge" :class="feedsResult.ok ? 'ok' : 'fail'">
+                {{ feedsResult.ok ? 'Фиды в порядке' : 'Есть проблемы' }}
+            </span>
+            <span class="muted">{{ feedsResult.label }} · {{ feedsResult.baseUrl }}</span>
+            <span class="muted" v-if="feedsResult.sitemapUrls">sitemap: {{ feedsResult.sitemapUrls }} URL · offer: {{ feedsResult.offers }}</span>
+            <span class="muted" v-if="feedsResult.warnings">Предупреждений: {{ feedsResult.warnings }}</span>
+            <span class="muted">Длительность: {{ feedsResult.durationMs }} мс</span>
+            <button type="button" class="toggle" @click="feedsDetailsHidden = !feedsDetailsHidden">
+                {{ feedsDetailsHidden ? 'Показать' : 'Скрыть' }}
+            </button>
+        </div>
+
+        <div v-show="!feedsDetailsHidden">
+            <div v-for="(step, index) in feedsResult.steps" :key="index" class="result">
+                <div class="result-row">
+                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
+                    <span class="result-path">{{ step.label }}</span>
+                    <span class="result-url" :class="{'result-url--wrap': !step.ok || step.warning, 'result-url--warn': step.warning}">{{ step.detail }}</span>
+                    <span class="result-time">{{ step.durationMs }} мс</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    </template>
+
     <template v-if="selectedTests.availability">
     <div class="card test">
         <h2>Проверка доступности страниц</h2>
@@ -576,7 +623,7 @@
     </div>
     </template>
 
-    <div v-if="!result && !filterResult && !carsFilterResult && !bannersResult && !formsResult && !subscriptionResult && !apiResult && !cardResult && !cityResult && !running && !filterRunning && !carsFilterRunning && !bannersRunning && !formsRunning && !subscriptionRunning && !apiRunning && !cardRunning && !cityRunning && !batchRunning" class="card empty">
+    <div v-if="!result && !filterResult && !carsFilterResult && !bannersResult && !formsResult && !subscriptionResult && !apiResult && !cardResult && !cityResult && !feedsResult && !running && !filterRunning && !carsFilterRunning && !bannersRunning && !formsRunning && !subscriptionRunning && !apiRunning && !cardRunning && !cityRunning && !feedsRunning && !batchRunning" class="card empty">
         Отметьте тесты в разделе «Запуск всех тестов» и нажмите «Запустить» — или запустите отдельную проверку.
     </div>
 </div>

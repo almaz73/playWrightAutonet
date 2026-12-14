@@ -10,6 +10,7 @@ import {runSubscriptionTest} from './src/smoke/subscription.js'
 import {runApiTest} from './src/smoke/api.js'
 import {runCardTest} from './src/smoke/card.js'
 import {runCityTest} from './src/smoke/city.js'
+import {runFeedsTest} from './src/smoke/feeds.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const HOST = process.env.SMOKE_HOST || '127.0.0.1'
@@ -39,6 +40,8 @@ let cardRunning = false
 let cardProgress = {phase: 'idle', total: 0, done: 0, current: null}
 let cityRunning = false
 let cityProgress = {phase: 'idle', total: 0, done: 0, current: null}
+let feedsRunning = false
+let feedsProgress = {phase: 'idle', total: 0, done: 0, current: null}
 
 function sendJson(res, status, data) {
     res.writeHead(status, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'})
@@ -100,6 +103,10 @@ const server = http.createServer(async (req, res) => {
 
         if (req.method === 'GET' && url.pathname === '/api/city-progress') {
             return sendJson(res, 200, {running: cityRunning, ...cityProgress})
+        }
+
+        if (req.method === 'GET' && url.pathname === '/api/feeds-progress') {
+            return sendJson(res, 200, {running: feedsRunning, ...feedsProgress})
         }
 
         if (req.method === 'GET' && url.pathname === '/api/progress') {
@@ -284,6 +291,25 @@ const server = http.createServer(async (req, res) => {
                 return sendJson(res, 200, result)
             } finally {
                 cityRunning = false
+            }
+        }
+
+        if (req.method === 'POST' && url.pathname === '/api/feeds-run') {
+            if (feedsRunning) return sendJson(res, 409, {error: 'Проверка фидов уже выполняется'})
+
+            const body = await readJson(req)
+            feedsRunning = true
+            feedsProgress = {phase: 'starting', total: 0, done: 0, current: null}
+            try {
+                const result = await runFeedsTest({
+                    environment: body.environment,
+                    onProgress: (state) => {
+                        feedsProgress = state
+                    },
+                })
+                return sendJson(res, 200, result)
+            } finally {
+                feedsRunning = false
             }
         }
 

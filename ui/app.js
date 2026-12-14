@@ -4,6 +4,7 @@ const TEST_DEFS = [
     {key: 'api', label: 'API и данные'},
     {key: 'card', label: 'Карточка автомобиля'},
     {key: 'city', label: 'Переключение города'},
+    {key: 'feeds', label: 'Sitemap и YML-фид'},
     {key: 'availability', label: 'Доступность страниц'},
     {key: 'filter', label: 'Фильтр на главной'},
     {key: 'carsFilter', label: 'Фильтр на /cars'},
@@ -84,6 +85,12 @@ createApp({
         const cityProgress = ref({phase: 'idle', total: 0, done: 0, current: null})
         const cityDetailsHidden = ref(false)
         let cityTimer = null
+        const feedsRunning = ref(false)
+        const feedsResult = ref(null)
+        const feedsError = ref('')
+        const feedsProgress = ref({phase: 'idle', total: 0, done: 0, current: null})
+        const feedsDetailsHidden = ref(false)
+        let feedsTimer = null
         const selectedTests = ref(loadSelectedTests())
         const batchRunning = ref(false)
         const batchCurrent = ref('')
@@ -100,7 +107,7 @@ createApp({
 
         const currentBase = computed(() => environments.value.find((env) => env.value === environment.value)?.baseUrl || '')
         const canRun = computed(() => !running.value && !batchRunning.value)
-        const anyRunning = computed(() => running.value || filterRunning.value || carsFilterRunning.value || bannersRunning.value || formsRunning.value || subscriptionRunning.value || apiRunning.value || cardRunning.value || cityRunning.value)
+        const anyRunning = computed(() => running.value || filterRunning.value || carsFilterRunning.value || bannersRunning.value || formsRunning.value || subscriptionRunning.value || apiRunning.value || cardRunning.value || cityRunning.value || feedsRunning.value)
         const busy = computed(() => batchRunning.value || anyRunning.value)
         const selectedCount = computed(() => TEST_DEFS.filter((test) => selectedTests.value[test.key]).length)
         const batchDisabled = computed(() => busy.value || !selectedCount.value)
@@ -158,6 +165,12 @@ createApp({
             if (state.phase === 'starting') return 'Запускаем проверку города…'
             if (state.total) return `Шаг ${Math.min(state.done + 1, state.total)} из ${state.total}`
             return 'Проверяем город…'
+        })
+        const feedsProgressText = computed(() => {
+            const state = feedsProgress.value
+            if (state.phase === 'starting') return 'Запускаем проверку фидов…'
+            if (state.total) return `Шаг ${Math.min(state.done + 1, state.total)} из ${state.total}`
+            return 'Проверяем фиды…'
         })
 
         const formatDate = (value) => new Date(value).toLocaleString('ru-RU')
@@ -238,6 +251,15 @@ createApp({
             try {
                 const response = await fetch('/api/city-progress', {cache: 'no-store'})
                 if (response.ok) cityProgress.value = await response.json()
+            } catch {
+                // следующий опрос повторит запрос
+            }
+        }
+
+        const pollFeedsProgress = async () => {
+            try {
+                const response = await fetch('/api/feeds-progress', {cache: 'no-store'})
+                if (response.ok) feedsProgress.value = await response.json()
             } catch {
                 // следующий опрос повторит запрос
             }
@@ -483,11 +505,38 @@ createApp({
             }
         }
 
+        const runFeeds = async () => {
+            feedsRunning.value = true
+            feedsError.value = ''
+            feedsResult.value = null
+            feedsDetailsHidden.value = false
+            feedsProgress.value = {phase: 'starting', total: 0, done: 0, current: null}
+            feedsTimer = setInterval(pollFeedsProgress, 500)
+            pollFeedsProgress()
+            try {
+                const response = await fetch('/api/feeds-run', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({environment: environment.value}),
+                })
+                const data = await response.json()
+                if (!response.ok) throw new Error(data.error || 'Не удалось запустить проверку')
+                feedsResult.value = data
+            } catch (runError) {
+                feedsError.value = runError.message
+            } finally {
+                clearInterval(feedsTimer)
+                feedsTimer = null
+                feedsRunning.value = false
+            }
+        }
+
         const runAll = async () => {
             const runners = {
                 api: runApi,
                 card: runCard,
                 city: runCity,
+                feeds: runFeeds,
                 availability: run,
                 filter: runFilter,
                 carsFilter: runCarsFilter,
@@ -517,6 +566,8 @@ createApp({
             cardError.value = ''
             cityResult.value = null
             cityError.value = ''
+            feedsResult.value = null
+            feedsError.value = ''
 
             batchRunning.value = true
             batchDone.value = 0
@@ -598,6 +649,12 @@ createApp({
             cityProgress,
             cityDetailsHidden,
             cityProgressText,
+            feedsRunning,
+            feedsResult,
+            feedsError,
+            feedsProgress,
+            feedsDetailsHidden,
+            feedsProgressText,
             currentBase,
             canRun,
             formatDate,
@@ -610,6 +667,7 @@ createApp({
             runApi,
             runCard,
             runCity,
+            runFeeds,
         }
     },
 }).mount('#app')
