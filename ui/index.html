@@ -197,6 +197,53 @@
     </div>
     </template>
 
+    <template v-if="selectedTests.card">
+    <div class="card test">
+        <h2>Проверка карточки автомобиля</h2>
+        <div class="muted">Playwright открывает /cars, выбирает случайную карточку и проверяет: ответ 200, H1 и хлебные крошки, марка/модель и ссылка совпадают с адресом и разметкой, цена/год/пробег на месте, все фото галереи реально загружаются, видны кнопки «Позвонить» и заявок, нет JS-ошибок.</div>
+        <div class="row" style="margin-top: 16px">
+            <span class="muted" v-if="currentBase">{{ currentBase }}</span>
+            <button :disabled="cardRunning || batchRunning" @click="runCard">
+                {{ cardRunning ? 'Проверяем…' : 'Проверить карточку' }}
+            </button>
+        </div>
+    </div>
+
+    <div v-if="cardError" class="error-box">{{ cardError }}</div>
+
+    <div v-if="cardRunning" class="card progress-box">
+        <span class="spinner"></span>
+        <span>{{ cardProgressText }}</span>
+        <span class="muted" v-if="cardProgress.current">{{ cardProgress.current }}</span>
+    </div>
+
+    <div v-if="cardResult" class="card">
+        <div class="summary">
+            <span class="badge" :class="cardResult.ok ? 'ok' : 'fail'">
+                {{ cardResult.ok ? 'Карточка работает' : 'Есть проблемы' }}
+            </span>
+            <span class="muted">{{ cardResult.label }} · {{ cardResult.baseUrl }}</span>
+            <span class="muted" v-if="cardResult.car">{{ cardResult.car }}</span>
+            <span class="muted" v-if="cardResult.warnings">Предупреждений: {{ cardResult.warnings }}</span>
+            <span class="muted">Длительность: {{ cardResult.durationMs }} мс</span>
+            <button type="button" class="toggle" @click="cardDetailsHidden = !cardDetailsHidden">
+                {{ cardDetailsHidden ? 'Показать' : 'Скрыть' }}
+            </button>
+        </div>
+
+        <div v-show="!cardDetailsHidden">
+            <div v-for="(step, index) in cardResult.steps" :key="index" class="result">
+                <div class="result-row">
+                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
+                    <span class="result-path">{{ step.label }}</span>
+                    <span class="result-url" :class="{'result-url--wrap': !step.ok || step.warning, 'result-url--warn': step.warning}">{{ step.detail }}</span>
+                    <span class="result-time">{{ step.durationMs }} мс</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    </template>
+
     <template v-if="selectedTests.availability">
     <div class="card test">
         <h2>Проверка доступности страниц</h2>
@@ -482,7 +529,7 @@
     </div>
     </template>
 
-    <div v-if="!result && !filterResult && !carsFilterResult && !bannersResult && !formsResult && !subscriptionResult && !apiResult && !running && !filterRunning && !carsFilterRunning && !bannersRunning && !formsRunning && !subscriptionRunning && !apiRunning && !batchRunning" class="card empty">
+    <div v-if="!result && !filterResult && !carsFilterResult && !bannersResult && !formsResult && !subscriptionResult && !apiResult && !cardResult && !running && !filterRunning && !carsFilterRunning && !bannersRunning && !formsRunning && !subscriptionRunning && !apiRunning && !cardRunning && !batchRunning" class="card empty">
         Отметьте тесты в разделе «Запуск всех тестов» и нажмите «Запустить» — или запустите отдельную проверку.
     </div>
 </div>

@@ -8,6 +8,7 @@ import {runBannerTest} from './src/smoke/banners.js'
 import {runFormsTest} from './src/smoke/forms.js'
 import {runSubscriptionTest} from './src/smoke/subscription.js'
 import {runApiTest} from './src/smoke/api.js'
+import {runCardTest} from './src/smoke/card.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const HOST = process.env.SMOKE_HOST || '127.0.0.1'
@@ -33,6 +34,8 @@ let subscriptionRunning = false
 let subscriptionProgress = {phase: 'idle', total: 0, done: 0, current: null}
 let apiRunning = false
 let apiProgress = {phase: 'idle', total: 0, done: 0, current: null}
+let cardRunning = false
+let cardProgress = {phase: 'idle', total: 0, done: 0, current: null}
 
 function sendJson(res, status, data) {
     res.writeHead(status, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'})
@@ -86,6 +89,10 @@ const server = http.createServer(async (req, res) => {
 
         if (req.method === 'GET' && url.pathname === '/api/data-progress') {
             return sendJson(res, 200, {running: apiRunning, ...apiProgress})
+        }
+
+        if (req.method === 'GET' && url.pathname === '/api/card-progress') {
+            return sendJson(res, 200, {running: cardRunning, ...cardProgress})
         }
 
         if (req.method === 'GET' && url.pathname === '/api/progress') {
@@ -232,6 +239,25 @@ const server = http.createServer(async (req, res) => {
                 return sendJson(res, 200, result)
             } finally {
                 apiRunning = false
+            }
+        }
+
+        if (req.method === 'POST' && url.pathname === '/api/card-run') {
+            if (cardRunning) return sendJson(res, 409, {error: 'Проверка карточки уже выполняется'})
+
+            const body = await readJson(req)
+            cardRunning = true
+            cardProgress = {phase: 'starting', total: 0, done: 0, current: null}
+            try {
+                const result = await runCardTest({
+                    environment: body.environment,
+                    onProgress: (state) => {
+                        cardProgress = state
+                    },
+                })
+                return sendJson(res, 200, result)
+            } finally {
+                cardRunning = false
             }
         }
 

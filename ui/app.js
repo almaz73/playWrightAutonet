@@ -2,6 +2,7 @@ import {computed, createApp, onMounted, ref, watch} from '/vue.js'
 
 const TEST_DEFS = [
     {key: 'api', label: 'API и данные'},
+    {key: 'card', label: 'Карточка автомобиля'},
     {key: 'availability', label: 'Доступность страниц'},
     {key: 'filter', label: 'Фильтр на главной'},
     {key: 'carsFilter', label: 'Фильтр на /cars'},
@@ -70,6 +71,12 @@ createApp({
         const apiProgress = ref({phase: 'idle', total: 0, done: 0, current: null})
         const apiDetailsHidden = ref(false)
         let apiTimer = null
+        const cardRunning = ref(false)
+        const cardResult = ref(null)
+        const cardError = ref('')
+        const cardProgress = ref({phase: 'idle', total: 0, done: 0, current: null})
+        const cardDetailsHidden = ref(false)
+        let cardTimer = null
         const selectedTests = ref(loadSelectedTests())
         const batchRunning = ref(false)
         const batchCurrent = ref('')
@@ -86,7 +93,7 @@ createApp({
 
         const currentBase = computed(() => environments.value.find((env) => env.value === environment.value)?.baseUrl || '')
         const canRun = computed(() => !running.value && !batchRunning.value)
-        const anyRunning = computed(() => running.value || filterRunning.value || carsFilterRunning.value || bannersRunning.value || formsRunning.value || subscriptionRunning.value || apiRunning.value)
+        const anyRunning = computed(() => running.value || filterRunning.value || carsFilterRunning.value || bannersRunning.value || formsRunning.value || subscriptionRunning.value || apiRunning.value || cardRunning.value)
         const busy = computed(() => batchRunning.value || anyRunning.value)
         const selectedCount = computed(() => TEST_DEFS.filter((test) => selectedTests.value[test.key]).length)
         const batchDisabled = computed(() => busy.value || !selectedCount.value)
@@ -132,6 +139,12 @@ createApp({
             if (state.phase === 'starting') return 'Запускаем проверку API…'
             if (state.total) return `Шаг ${Math.min(state.done + 1, state.total)} из ${state.total}`
             return 'Проверяем API…'
+        })
+        const cardProgressText = computed(() => {
+            const state = cardProgress.value
+            if (state.phase === 'starting') return 'Запускаем проверку карточки…'
+            if (state.total) return `Шаг ${Math.min(state.done + 1, state.total)} из ${state.total}`
+            return 'Проверяем карточку…'
         })
 
         const formatDate = (value) => new Date(value).toLocaleString('ru-RU')
@@ -194,6 +207,15 @@ createApp({
             try {
                 const response = await fetch('/api/data-progress', {cache: 'no-store'})
                 if (response.ok) apiProgress.value = await response.json()
+            } catch {
+                // следующий опрос повторит запрос
+            }
+        }
+
+        const pollCardProgress = async () => {
+            try {
+                const response = await fetch('/api/card-progress', {cache: 'no-store'})
+                if (response.ok) cardProgress.value = await response.json()
             } catch {
                 // следующий опрос повторит запрос
             }
@@ -387,9 +409,36 @@ createApp({
             }
         }
 
+        const runCard = async () => {
+            cardRunning.value = true
+            cardError.value = ''
+            cardResult.value = null
+            cardDetailsHidden.value = false
+            cardProgress.value = {phase: 'starting', total: 0, done: 0, current: null}
+            cardTimer = setInterval(pollCardProgress, 500)
+            pollCardProgress()
+            try {
+                const response = await fetch('/api/card-run', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({environment: environment.value}),
+                })
+                const data = await response.json()
+                if (!response.ok) throw new Error(data.error || 'Не удалось запустить проверку')
+                cardResult.value = data
+            } catch (runError) {
+                cardError.value = runError.message
+            } finally {
+                clearInterval(cardTimer)
+                cardTimer = null
+                cardRunning.value = false
+            }
+        }
+
         const runAll = async () => {
             const runners = {
                 api: runApi,
+                card: runCard,
                 availability: run,
                 filter: runFilter,
                 carsFilter: runCarsFilter,
@@ -415,6 +464,8 @@ createApp({
             subscriptionError.value = ''
             apiResult.value = null
             apiError.value = ''
+            cardResult.value = null
+            cardError.value = ''
 
             batchRunning.value = true
             batchDone.value = 0
@@ -484,6 +535,12 @@ createApp({
             apiProgress,
             apiDetailsHidden,
             apiProgressText,
+            cardRunning,
+            cardResult,
+            cardError,
+            cardProgress,
+            cardDetailsHidden,
+            cardProgressText,
             currentBase,
             canRun,
             formatDate,
@@ -494,6 +551,7 @@ createApp({
             runForms,
             runSubscription,
             runApi,
+            runCard,
         }
     },
 }).mount('#app')
