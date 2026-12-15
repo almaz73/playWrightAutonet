@@ -7,6 +7,7 @@ const TEST_DEFS = [
     {key: 'feeds', label: 'Sitemap и YML-фид'},
     {key: 'seo', label: 'SEO-минимум'},
     {key: 'redirects', label: '404 и редиректы'},
+    {key: 'mobile', label: 'Мобильный вид'},
     {key: 'availability', label: 'Доступность страниц'},
     {key: 'filter', label: 'Фильтр на главной'},
     {key: 'carsFilter', label: 'Фильтр на /cars'},
@@ -105,6 +106,12 @@ createApp({
         const redirectsProgress = ref({phase: 'idle', total: 0, done: 0, current: null})
         const redirectsDetailsHidden = ref(false)
         let redirectsTimer = null
+        const mobileRunning = ref(false)
+        const mobileResult = ref(null)
+        const mobileError = ref('')
+        const mobileProgress = ref({phase: 'idle', total: 0, done: 0, current: null})
+        const mobileDetailsHidden = ref(false)
+        let mobileTimer = null
         const selectedTests = ref(loadSelectedTests())
         const batchRunning = ref(false)
         const batchCurrent = ref('')
@@ -121,7 +128,7 @@ createApp({
 
         const currentBase = computed(() => environments.value.find((env) => env.value === environment.value)?.baseUrl || '')
         const canRun = computed(() => !running.value && !batchRunning.value)
-        const anyRunning = computed(() => running.value || filterRunning.value || carsFilterRunning.value || bannersRunning.value || formsRunning.value || subscriptionRunning.value || apiRunning.value || cardRunning.value || cityRunning.value || feedsRunning.value || seoRunning.value || redirectsRunning.value)
+        const anyRunning = computed(() => running.value || filterRunning.value || carsFilterRunning.value || bannersRunning.value || formsRunning.value || subscriptionRunning.value || apiRunning.value || cardRunning.value || cityRunning.value || feedsRunning.value || seoRunning.value || redirectsRunning.value || mobileRunning.value)
         const busy = computed(() => batchRunning.value || anyRunning.value)
         const selectedCount = computed(() => TEST_DEFS.filter((test) => selectedTests.value[test.key]).length)
         const batchDisabled = computed(() => busy.value || !selectedCount.value)
@@ -197,6 +204,12 @@ createApp({
             if (state.phase === 'starting') return 'Запускаем проверку редиректов…'
             if (state.total) return `Проверка ${Math.min(state.done + 1, state.total)} из ${state.total}`
             return 'Проверяем редиректы…'
+        })
+        const mobileProgressText = computed(() => {
+            const state = mobileProgress.value
+            if (state.phase === 'starting') return 'Запускаем проверку мобильного вида…'
+            if (state.total) return `Шаг ${Math.min(state.done + 1, state.total)} из ${state.total}`
+            return 'Проверяем мобильный вид…'
         })
 
         const formatDate = (value) => new Date(value).toLocaleString('ru-RU')
@@ -304,6 +317,15 @@ createApp({
             try {
                 const response = await fetch('/api/redirects-progress', {cache: 'no-store'})
                 if (response.ok) redirectsProgress.value = await response.json()
+            } catch {
+                // следующий опрос повторит запрос
+            }
+        }
+
+        const pollMobileProgress = async () => {
+            try {
+                const response = await fetch('/api/mobile-progress', {cache: 'no-store'})
+                if (response.ok) mobileProgress.value = await response.json()
             } catch {
                 // следующий опрос повторит запрос
             }
@@ -627,6 +649,32 @@ createApp({
             }
         }
 
+        const runMobile = async () => {
+            mobileRunning.value = true
+            mobileError.value = ''
+            mobileResult.value = null
+            mobileDetailsHidden.value = false
+            mobileProgress.value = {phase: 'starting', total: 0, done: 0, current: null}
+            mobileTimer = setInterval(pollMobileProgress, 500)
+            pollMobileProgress()
+            try {
+                const response = await fetch('/api/mobile-run', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({environment: environment.value}),
+                })
+                const data = await response.json()
+                if (!response.ok) throw new Error(data.error || 'Не удалось запустить проверку')
+                mobileResult.value = data
+            } catch (runError) {
+                mobileError.value = runError.message
+            } finally {
+                clearInterval(mobileTimer)
+                mobileTimer = null
+                mobileRunning.value = false
+            }
+        }
+
         const runAll = async () => {
             const runners = {
                 api: runApi,
@@ -635,6 +683,7 @@ createApp({
                 feeds: runFeeds,
                 seo: runSeo,
                 redirects: runRedirects,
+                mobile: runMobile,
                 availability: run,
                 filter: runFilter,
                 carsFilter: runCarsFilter,
@@ -670,6 +719,8 @@ createApp({
             seoError.value = ''
             redirectsResult.value = null
             redirectsError.value = ''
+            mobileResult.value = null
+            mobileError.value = ''
 
             batchRunning.value = true
             batchDone.value = 0
@@ -769,6 +820,12 @@ createApp({
             redirectsProgress,
             redirectsDetailsHidden,
             redirectsProgressText,
+            mobileRunning,
+            mobileResult,
+            mobileError,
+            mobileProgress,
+            mobileDetailsHidden,
+            mobileProgressText,
             currentBase,
             canRun,
             formatDate,
@@ -784,6 +841,7 @@ createApp({
             runFeeds,
             runSeo,
             runRedirects,
+            runMobile,
         }
     },
 }).mount('#app')

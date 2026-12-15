@@ -13,6 +13,7 @@ import {runCityTest} from './src/smoke/city.js'
 import {runFeedsTest} from './src/smoke/feeds.js'
 import {runSeoTest} from './src/smoke/seo.js'
 import {runRedirectsTest} from './src/smoke/redirects.js'
+import {runMobileTest} from './src/smoke/mobile.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const HOST = process.env.SMOKE_HOST || '127.0.0.1'
@@ -48,6 +49,8 @@ let seoRunning = false
 let seoProgress = {phase: 'idle', total: 0, done: 0, current: null}
 let redirectsRunning = false
 let redirectsProgress = {phase: 'idle', total: 0, done: 0, current: null}
+let mobileRunning = false
+let mobileProgress = {phase: 'idle', total: 0, done: 0, current: null}
 
 function sendJson(res, status, data) {
     res.writeHead(status, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'})
@@ -121,6 +124,10 @@ const server = http.createServer(async (req, res) => {
 
         if (req.method === 'GET' && url.pathname === '/api/redirects-progress') {
             return sendJson(res, 200, {running: redirectsRunning, ...redirectsProgress})
+        }
+
+        if (req.method === 'GET' && url.pathname === '/api/mobile-progress') {
+            return sendJson(res, 200, {running: mobileRunning, ...mobileProgress})
         }
 
         if (req.method === 'GET' && url.pathname === '/api/progress') {
@@ -362,6 +369,25 @@ const server = http.createServer(async (req, res) => {
                 return sendJson(res, 200, result)
             } finally {
                 redirectsRunning = false
+            }
+        }
+
+        if (req.method === 'POST' && url.pathname === '/api/mobile-run') {
+            if (mobileRunning) return sendJson(res, 409, {error: 'Проверка мобильного вида уже выполняется'})
+
+            const body = await readJson(req)
+            mobileRunning = true
+            mobileProgress = {phase: 'starting', total: 0, done: 0, current: null}
+            try {
+                const result = await runMobileTest({
+                    environment: body.environment,
+                    onProgress: (state) => {
+                        mobileProgress = state
+                    },
+                })
+                return sendJson(res, 200, result)
+            } finally {
+                mobileRunning = false
             }
         }
 
