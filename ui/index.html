@@ -902,7 +902,53 @@
     </div>
     </template>
 
-    <div v-if="!result && !filterResult && !carsFilterResult && !bannersResult && !formsResult && !subscriptionResult && !apiResult && !cardResult && !cityResult && !feedsResult && !seoResult && !redirectsResult && !mobileResult && !validationResult && !linksResult && !catalogResult && !running && !filterRunning && !carsFilterRunning && !bannersRunning && !formsRunning && !subscriptionRunning && !apiRunning && !cardRunning && !cityRunning && !feedsRunning && !seoRunning && !redirectsRunning && !mobileRunning && !validationRunning && !linksRunning && !catalogRunning && !batchRunning" class="card empty">
+    <template v-if="selectedTests.jsonld">
+    <div class="card test">
+        <h2>Проверка микроразметки JSON-LD</h2>
+        <div class="muted">Playwright читает все скрипты application/ld+json и проверяет: JSON валиден; на главной есть Organization (название совпадает с заголовком страницы, логотип и телефон — со страницей); на карточке — Product с Offer (название и цена совпадают с H1 и ценой на странице, валюта RUB) и BreadcrumbList (последовательные позиции, последний пункт ведёт на карточку); на странице бренда — BreadcrumbList, совпадающий с видимыми крошками. Домен разметки, отличный от проверяемого, — предупреждение.</div>
+        <div class="row" style="margin-top: 16px">
+            <span class="muted" v-if="currentBase">{{ currentBase }}</span>
+            <button :disabled="jsonldRunning || batchRunning" @click="runJsonLd">
+                {{ jsonldRunning ? 'Проверяем…' : 'Проверить JSON-LD' }}
+            </button>
+        </div>
+    </div>
+
+    <div v-if="jsonldError" class="error-box">{{ jsonldError }}</div>
+
+    <div v-if="jsonldRunning" class="card progress-box">
+        <span class="spinner"></span>
+        <span>{{ jsonldProgressText }}</span>
+        <span class="muted" v-if="jsonldProgress.current">{{ jsonldProgress.current }}</span>
+    </div>
+
+    <div v-if="jsonldResult" class="card">
+        <div class="summary">
+            <span class="badge" :class="jsonldResult.ok ? 'ok' : 'fail'">
+                {{ jsonldResult.ok ? 'Разметка корректна' : 'Есть проблемы' }}
+            </span>
+            <span class="muted">{{ jsonldResult.label }} · {{ jsonldResult.baseUrl }}</span>
+            <span class="muted" v-if="jsonldResult.warnings">Предупреждений: {{ jsonldResult.warnings }}</span>
+            <span class="muted">Длительность: {{ jsonldResult.durationMs }} мс</span>
+            <button type="button" class="toggle" @click="jsonldDetailsHidden = !jsonldDetailsHidden">
+                {{ jsonldDetailsHidden ? 'Показать' : 'Скрыть' }}
+            </button>
+        </div>
+
+        <div v-show="!jsonldDetailsHidden">
+            <div v-for="(step, index) in jsonldResult.steps" :key="index" class="result">
+                <div class="result-row">
+                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
+                    <span class="result-path">{{ step.label }}</span>
+                    <span class="result-url" :class="{'result-url--wrap': !step.ok || step.warning, 'result-url--warn': step.warning}">{{ step.detail }}</span>
+                    <span class="result-time">{{ step.durationMs }} мс</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    </template>
+
+    <div v-if="!result && !filterResult && !carsFilterResult && !bannersResult && !formsResult && !subscriptionResult && !apiResult && !cardResult && !cityResult && !feedsResult && !seoResult && !redirectsResult && !mobileResult && !validationResult && !linksResult && !catalogResult && !jsonldResult && !running && !filterRunning && !carsFilterRunning && !bannersRunning && !formsRunning && !subscriptionRunning && !apiRunning && !cardRunning && !cityRunning && !feedsRunning && !seoRunning && !redirectsRunning && !mobileRunning && !validationRunning && !linksRunning && !catalogRunning && !jsonldRunning && !batchRunning" class="card empty">
         Отметьте тесты в разделе «Запуск всех тестов» и нажмите «Запустить» — или запустите отдельную проверку.
     </div>
 </div>

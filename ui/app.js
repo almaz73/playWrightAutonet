@@ -17,6 +17,7 @@ const TEST_DEFS = [
     {key: 'subscription', label: 'Подписка на фильтр'},
     {key: 'links', label: 'Ссылки и изображения'},
     {key: 'catalog', label: 'Сортировка и пагинация'},
+    {key: 'jsonld', label: 'JSON-LD разметка'},
 ]
 const STORAGE_KEY = 'autonet-smoke-tests'
 
@@ -133,6 +134,12 @@ createApp({
         const catalogProgress = ref({phase: 'idle', total: 0, done: 0, current: null})
         const catalogDetailsHidden = ref(false)
         let catalogTimer = null
+        const jsonldRunning = ref(false)
+        const jsonldResult = ref(null)
+        const jsonldError = ref('')
+        const jsonldProgress = ref({phase: 'idle', total: 0, done: 0, current: null})
+        const jsonldDetailsHidden = ref(false)
+        let jsonldTimer = null
         const selectedTests = ref(loadSelectedTests())
         const batchRunning = ref(false)
         const batchCurrent = ref('')
@@ -149,7 +156,7 @@ createApp({
 
         const currentBase = computed(() => environments.value.find((env) => env.value === environment.value)?.baseUrl || '')
         const canRun = computed(() => !running.value && !batchRunning.value)
-        const anyRunning = computed(() => running.value || filterRunning.value || carsFilterRunning.value || bannersRunning.value || formsRunning.value || subscriptionRunning.value || apiRunning.value || cardRunning.value || cityRunning.value || feedsRunning.value || seoRunning.value || redirectsRunning.value || mobileRunning.value || validationRunning.value || linksRunning.value || catalogRunning.value)
+        const anyRunning = computed(() => running.value || filterRunning.value || carsFilterRunning.value || bannersRunning.value || formsRunning.value || subscriptionRunning.value || apiRunning.value || cardRunning.value || cityRunning.value || feedsRunning.value || seoRunning.value || redirectsRunning.value || mobileRunning.value || validationRunning.value || linksRunning.value || catalogRunning.value || jsonldRunning.value)
         const busy = computed(() => batchRunning.value || anyRunning.value)
         const selectedCount = computed(() => TEST_DEFS.filter((test) => selectedTests.value[test.key]).length)
         const batchDisabled = computed(() => busy.value || !selectedCount.value)
@@ -249,6 +256,12 @@ createApp({
             if (state.phase === 'starting') return 'Запускаем проверку сортировки и пагинации…'
             if (state.total) return `Шаг ${Math.min(state.done + 1, state.total)} из ${state.total}`
             return 'Проверяем сортировку и пагинацию каталога…'
+        })
+        const jsonldProgressText = computed(() => {
+            const state = jsonldProgress.value
+            if (state.phase === 'starting') return 'Запускаем проверку JSON-LD…'
+            if (state.total) return `Шаг ${Math.min(state.done + 1, state.total)} из ${state.total}`
+            return 'Проверяем микроразметку JSON-LD…'
         })
 
         const formatDate = (value) => new Date(value).toLocaleString('ru-RU')
@@ -392,6 +405,15 @@ createApp({
             try {
                 const response = await fetch('/api/catalog-progress', {cache: 'no-store'})
                 if (response.ok) catalogProgress.value = await response.json()
+            } catch {
+                // следующий опрос повторит запрос
+            }
+        }
+
+        const pollJsonldProgress = async () => {
+            try {
+                const response = await fetch('/api/jsonld-progress', {cache: 'no-store'})
+                if (response.ok) jsonldProgress.value = await response.json()
             } catch {
                 // следующий опрос повторит запрос
             }
@@ -819,6 +841,32 @@ createApp({
             }
         }
 
+        const runJsonLd = async () => {
+            jsonldRunning.value = true
+            jsonldError.value = ''
+            jsonldResult.value = null
+            jsonldDetailsHidden.value = false
+            jsonldProgress.value = {phase: 'starting', total: 0, done: 0, current: null}
+            jsonldTimer = setInterval(pollJsonldProgress, 500)
+            pollJsonldProgress()
+            try {
+                const response = await fetch('/api/jsonld-run', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({environment: environment.value}),
+                })
+                const data = await response.json()
+                if (!response.ok) throw new Error(data.error || 'Не удалось запустить проверку')
+                jsonldResult.value = data
+            } catch (runError) {
+                jsonldError.value = runError.message
+            } finally {
+                clearInterval(jsonldTimer)
+                jsonldTimer = null
+                jsonldRunning.value = false
+            }
+        }
+
         const runAll = async () => {
             const runners = {
                 api: runApi,
@@ -837,6 +885,7 @@ createApp({
                 subscription: runSubscription,
                 links: runLinks,
                 catalog: runCatalog,
+                jsonld: runJsonLd,
             }
             const queue = TEST_DEFS.filter((test) => selectedTests.value[test.key])
             if (!queue.length || busy.value) return
@@ -874,6 +923,8 @@ createApp({
             linksError.value = ''
             catalogResult.value = null
             catalogError.value = ''
+            jsonldResult.value = null
+            jsonldError.value = ''
 
             batchRunning.value = true
             batchDone.value = 0
@@ -997,6 +1048,12 @@ createApp({
             catalogProgress,
             catalogDetailsHidden,
             catalogProgressText,
+            jsonldRunning,
+            jsonldResult,
+            jsonldError,
+            jsonldProgress,
+            jsonldDetailsHidden,
+            jsonldProgressText,
             currentBase,
             canRun,
             formatDate,
@@ -1016,6 +1073,7 @@ createApp({
             runValidation,
             runLinks,
             runCatalog,
+            runJsonLd,
         }
     },
 }).mount('#app')

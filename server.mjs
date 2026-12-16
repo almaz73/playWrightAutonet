@@ -17,6 +17,7 @@ import {runMobileTest} from './src/smoke/mobile.js'
 import {runValidationTest} from './src/smoke/validation.js'
 import {runLinksTest} from './src/smoke/links.js'
 import {runCatalogTest} from './src/smoke/catalog.js'
+import {runJsonLdTest} from './src/smoke/jsonld.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const HOST = process.env.SMOKE_HOST || '127.0.0.1'
@@ -60,6 +61,8 @@ let linksRunning = false
 let linksProgress = {phase: 'idle', total: 0, done: 0, current: null}
 let catalogRunning = false
 let catalogProgress = {phase: 'idle', total: 0, done: 0, current: null}
+let jsonldRunning = false
+let jsonldProgress = {phase: 'idle', total: 0, done: 0, current: null}
 
 function sendJson(res, status, data) {
     res.writeHead(status, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'})
@@ -149,6 +152,10 @@ const server = http.createServer(async (req, res) => {
 
         if (req.method === 'GET' && url.pathname === '/api/catalog-progress') {
             return sendJson(res, 200, {running: catalogRunning, ...catalogProgress})
+        }
+
+        if (req.method === 'GET' && url.pathname === '/api/jsonld-progress') {
+            return sendJson(res, 200, {running: jsonldRunning, ...jsonldProgress})
         }
 
         if (req.method === 'GET' && url.pathname === '/api/progress') {
@@ -466,6 +473,25 @@ const server = http.createServer(async (req, res) => {
                 return sendJson(res, 200, result)
             } finally {
                 catalogRunning = false
+            }
+        }
+
+        if (req.method === 'POST' && url.pathname === '/api/jsonld-run') {
+            if (jsonldRunning) return sendJson(res, 409, {error: 'Проверка JSON-LD уже выполняется'})
+
+            const body = await readJson(req)
+            jsonldRunning = true
+            jsonldProgress = {phase: 'starting', total: 0, done: 0, current: null}
+            try {
+                const result = await runJsonLdTest({
+                    environment: body.environment,
+                    onProgress: (state) => {
+                        jsonldProgress = state
+                    },
+                })
+                return sendJson(res, 200, result)
+            } finally {
+                jsonldRunning = false
             }
         }
 
