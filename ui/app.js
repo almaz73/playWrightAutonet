@@ -8,12 +8,14 @@ const TEST_DEFS = [
     {key: 'seo', label: 'SEO-минимум'},
     {key: 'redirects', label: '404 и редиректы'},
     {key: 'mobile', label: 'Мобильный вид'},
+    {key: 'validation', label: 'Валидация форм'},
     {key: 'availability', label: 'Доступность страниц'},
     {key: 'filter', label: 'Фильтр на главной'},
     {key: 'carsFilter', label: 'Фильтр на /cars'},
     {key: 'banners', label: 'Карусель баннеров'},
     {key: 'forms', label: 'Наличие всех заявок'},
     {key: 'subscription', label: 'Подписка на фильтр'},
+    {key: 'links', label: 'Ссылки и изображения'},
 ]
 const STORAGE_KEY = 'autonet-smoke-tests'
 
@@ -112,6 +114,18 @@ createApp({
         const mobileProgress = ref({phase: 'idle', total: 0, done: 0, current: null})
         const mobileDetailsHidden = ref(false)
         let mobileTimer = null
+        const validationRunning = ref(false)
+        const validationResult = ref(null)
+        const validationError = ref('')
+        const validationProgress = ref({phase: 'idle', total: 0, done: 0, current: null})
+        const validationDetailsHidden = ref(false)
+        let validationTimer = null
+        const linksRunning = ref(false)
+        const linksResult = ref(null)
+        const linksError = ref('')
+        const linksProgress = ref({phase: 'idle', total: 0, done: 0, current: null})
+        const linksDetailsHidden = ref(false)
+        let linksTimer = null
         const selectedTests = ref(loadSelectedTests())
         const batchRunning = ref(false)
         const batchCurrent = ref('')
@@ -128,7 +142,7 @@ createApp({
 
         const currentBase = computed(() => environments.value.find((env) => env.value === environment.value)?.baseUrl || '')
         const canRun = computed(() => !running.value && !batchRunning.value)
-        const anyRunning = computed(() => running.value || filterRunning.value || carsFilterRunning.value || bannersRunning.value || formsRunning.value || subscriptionRunning.value || apiRunning.value || cardRunning.value || cityRunning.value || feedsRunning.value || seoRunning.value || redirectsRunning.value || mobileRunning.value)
+        const anyRunning = computed(() => running.value || filterRunning.value || carsFilterRunning.value || bannersRunning.value || formsRunning.value || subscriptionRunning.value || apiRunning.value || cardRunning.value || cityRunning.value || feedsRunning.value || seoRunning.value || redirectsRunning.value || mobileRunning.value || validationRunning.value || linksRunning.value)
         const busy = computed(() => batchRunning.value || anyRunning.value)
         const selectedCount = computed(() => TEST_DEFS.filter((test) => selectedTests.value[test.key]).length)
         const batchDisabled = computed(() => busy.value || !selectedCount.value)
@@ -210,6 +224,18 @@ createApp({
             if (state.phase === 'starting') return 'Запускаем проверку мобильного вида…'
             if (state.total) return `Шаг ${Math.min(state.done + 1, state.total)} из ${state.total}`
             return 'Проверяем мобильный вид…'
+        })
+        const validationProgressText = computed(() => {
+            const state = validationProgress.value
+            if (state.phase === 'starting') return 'Запускаем проверку валидации форм…'
+            if (state.total) return `Шаг ${Math.min(state.done + 1, state.total)} из ${state.total}`
+            return 'Проверяем валидацию форм…'
+        })
+        const linksProgressText = computed(() => {
+            const state = linksProgress.value
+            if (state.phase === 'starting') return 'Запускаем проверку ссылок и изображений…'
+            if (state.total) return `Шаг ${Math.min(state.done + 1, state.total)} из ${state.total}`
+            return 'Проверяем ссылки и изображения…'
         })
 
         const formatDate = (value) => new Date(value).toLocaleString('ru-RU')
@@ -326,6 +352,24 @@ createApp({
             try {
                 const response = await fetch('/api/mobile-progress', {cache: 'no-store'})
                 if (response.ok) mobileProgress.value = await response.json()
+            } catch {
+                // следующий опрос повторит запрос
+            }
+        }
+
+        const pollValidationProgress = async () => {
+            try {
+                const response = await fetch('/api/validation-progress', {cache: 'no-store'})
+                if (response.ok) validationProgress.value = await response.json()
+            } catch {
+                // следующий опрос повторит запрос
+            }
+        }
+
+        const pollLinksProgress = async () => {
+            try {
+                const response = await fetch('/api/links-progress', {cache: 'no-store'})
+                if (response.ok) linksProgress.value = await response.json()
             } catch {
                 // следующий опрос повторит запрос
             }
@@ -675,6 +719,58 @@ createApp({
             }
         }
 
+        const runValidation = async () => {
+            validationRunning.value = true
+            validationError.value = ''
+            validationResult.value = null
+            validationDetailsHidden.value = false
+            validationProgress.value = {phase: 'starting', total: 0, done: 0, current: null}
+            validationTimer = setInterval(pollValidationProgress, 500)
+            pollValidationProgress()
+            try {
+                const response = await fetch('/api/validation-run', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({environment: environment.value}),
+                })
+                const data = await response.json()
+                if (!response.ok) throw new Error(data.error || 'Не удалось запустить проверку')
+                validationResult.value = data
+            } catch (runError) {
+                validationError.value = runError.message
+            } finally {
+                clearInterval(validationTimer)
+                validationTimer = null
+                validationRunning.value = false
+            }
+        }
+
+        const runLinks = async () => {
+            linksRunning.value = true
+            linksError.value = ''
+            linksResult.value = null
+            linksDetailsHidden.value = false
+            linksProgress.value = {phase: 'starting', total: 0, done: 0, current: null}
+            linksTimer = setInterval(pollLinksProgress, 500)
+            pollLinksProgress()
+            try {
+                const response = await fetch('/api/links-run', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({environment: environment.value}),
+                })
+                const data = await response.json()
+                if (!response.ok) throw new Error(data.error || 'Не удалось запустить проверку')
+                linksResult.value = data
+            } catch (runError) {
+                linksError.value = runError.message
+            } finally {
+                clearInterval(linksTimer)
+                linksTimer = null
+                linksRunning.value = false
+            }
+        }
+
         const runAll = async () => {
             const runners = {
                 api: runApi,
@@ -684,12 +780,14 @@ createApp({
                 seo: runSeo,
                 redirects: runRedirects,
                 mobile: runMobile,
+                validation: runValidation,
                 availability: run,
                 filter: runFilter,
                 carsFilter: runCarsFilter,
                 banners: runBanners,
                 forms: runForms,
                 subscription: runSubscription,
+                links: runLinks,
             }
             const queue = TEST_DEFS.filter((test) => selectedTests.value[test.key])
             if (!queue.length || busy.value) return
@@ -721,6 +819,10 @@ createApp({
             redirectsError.value = ''
             mobileResult.value = null
             mobileError.value = ''
+            validationResult.value = null
+            validationError.value = ''
+            linksResult.value = null
+            linksError.value = ''
 
             batchRunning.value = true
             batchDone.value = 0
@@ -826,6 +928,18 @@ createApp({
             mobileProgress,
             mobileDetailsHidden,
             mobileProgressText,
+            validationRunning,
+            validationResult,
+            validationError,
+            validationProgress,
+            validationDetailsHidden,
+            validationProgressText,
+            linksRunning,
+            linksResult,
+            linksError,
+            linksProgress,
+            linksDetailsHidden,
+            linksProgressText,
             currentBase,
             canRun,
             formatDate,
@@ -842,6 +956,8 @@ createApp({
             runSeo,
             runRedirects,
             runMobile,
+            runValidation,
+            runLinks,
         }
     },
 }).mount('#app')

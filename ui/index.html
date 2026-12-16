@@ -476,6 +476,52 @@
     </div>
     </template>
 
+    <template v-if="selectedTests.validation">
+    <div class="card test">
+        <h2>Проверка валидации форм</h2>
+        <div class="muted">Форма обратного звонка без реальной отправки: пустой submit подсвечивает поля и показывает ошибку, без согласия отправка блокируется, маска телефона работает. Запросы POST /api/postEmail перехватываются и не доходят до сервера.</div>
+        <div class="row" style="margin-top: 16px">
+            <span class="muted" v-if="currentBase">{{ currentBase }}</span>
+            <button :disabled="validationRunning || batchRunning" @click="runValidation">
+                {{ validationRunning ? 'Проверяем…' : 'Проверить валидацию форм' }}
+            </button>
+        </div>
+    </div>
+
+    <div v-if="validationError" class="error-box">{{ validationError }}</div>
+
+    <div v-if="validationRunning" class="card progress-box">
+        <span class="spinner"></span>
+        <span>{{ validationProgressText }}</span>
+        <span class="muted" v-if="validationProgress.current">{{ validationProgress.current }}</span>
+    </div>
+
+    <div v-if="validationResult" class="card">
+        <div class="summary">
+            <span class="badge" :class="validationResult.ok ? 'ok' : 'fail'">
+                {{ validationResult.ok ? 'Форма валидируется' : 'Есть проблемы' }}
+            </span>
+            <span class="muted">{{ validationResult.label }} · {{ validationResult.baseUrl }}</span>
+            <span class="muted" v-if="validationResult.warnings">Предупреждений: {{ validationResult.warnings }}</span>
+            <span class="muted">Длительность: {{ validationResult.durationMs }} мс</span>
+            <button type="button" class="toggle" @click="validationDetailsHidden = !validationDetailsHidden">
+                {{ validationDetailsHidden ? 'Показать' : 'Скрыть' }}
+            </button>
+        </div>
+
+        <div v-show="!validationDetailsHidden">
+            <div v-for="(step, index) in validationResult.steps" :key="index" class="result">
+                <div class="result-row">
+                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
+                    <span class="result-path">{{ step.label }}</span>
+                    <span class="result-url" :class="{'result-url--wrap': !step.ok || step.warning, 'result-url--warn': step.warning}">{{ step.detail }}</span>
+                    <span class="result-time">{{ step.durationMs }} мс</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    </template>
+
     <template v-if="selectedTests.availability">
     <div class="card test">
         <h2>Проверка доступности страниц</h2>
@@ -761,7 +807,55 @@
     </div>
     </template>
 
-    <div v-if="!result && !filterResult && !carsFilterResult && !bannersResult && !formsResult && !subscriptionResult && !apiResult && !cardResult && !cityResult && !feedsResult && !seoResult && !redirectsResult && !mobileResult && !running && !filterRunning && !carsFilterRunning && !bannersRunning && !formsRunning && !subscriptionRunning && !apiRunning && !cardRunning && !cityRunning && !feedsRunning && !seoRunning && !redirectsRunning && !mobileRunning && !batchRunning" class="card empty">
+    <template v-if="selectedTests.links">
+    <div class="card test">
+        <h2>Проверка ссылок и изображений</h2>
+        <div class="muted">Playwright открывает главную, /cars и случайную карточку автомобиля, прокручивает страницы и собирает внутренние ссылки и видимые изображения. Каждая внутренняя ссылка должна отвечать 200 (редиректы — предупреждение), каждое фото — загрузиться. Внешние ссылки, tel:, mailto: и якоря пропускаются.</div>
+        <div class="row" style="margin-top: 16px">
+            <span class="muted" v-if="currentBase">{{ currentBase }}</span>
+            <button :disabled="linksRunning || batchRunning" @click="runLinks">
+                {{ linksRunning ? 'Проверяем…' : 'Проверить ссылки и фото' }}
+            </button>
+        </div>
+    </div>
+
+    <div v-if="linksError" class="error-box">{{ linksError }}</div>
+
+    <div v-if="linksRunning" class="card progress-box">
+        <span class="spinner"></span>
+        <span>{{ linksProgressText }}</span>
+        <span class="muted" v-if="linksProgress.current">{{ linksProgress.current }}</span>
+    </div>
+
+    <div v-if="linksResult" class="card">
+        <div class="summary">
+            <span class="badge" :class="linksResult.ok ? 'ok' : 'fail'">
+                {{ linksResult.ok ? 'Битых ссылок и фото нет' : 'Есть проблемы' }}
+            </span>
+            <span class="muted">{{ linksResult.label }} · {{ linksResult.baseUrl }}</span>
+            <span class="muted" v-if="linksResult.links">Ссылок: {{ linksResult.links }}</span>
+            <span class="muted" v-if="linksResult.externalLinks">Внешних пропущено: {{ linksResult.externalLinks }}</span>
+            <span class="muted" v-if="linksResult.warnings">Предупреждений: {{ linksResult.warnings }}</span>
+            <span class="muted">Длительность: {{ linksResult.durationMs }} мс</span>
+            <button type="button" class="toggle" @click="linksDetailsHidden = !linksDetailsHidden">
+                {{ linksDetailsHidden ? 'Показать' : 'Скрыть' }}
+            </button>
+        </div>
+
+        <div v-show="!linksDetailsHidden">
+            <div v-for="(step, index) in linksResult.steps" :key="index" class="result">
+                <div class="result-row">
+                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
+                    <span class="result-path">{{ step.label }}</span>
+                    <span class="result-url" :class="{'result-url--wrap': !step.ok || step.warning, 'result-url--warn': step.warning}">{{ step.detail }}</span>
+                    <span class="result-time">{{ step.durationMs }} мс</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    </template>
+
+    <div v-if="!result && !filterResult && !carsFilterResult && !bannersResult && !formsResult && !subscriptionResult && !apiResult && !cardResult && !cityResult && !feedsResult && !seoResult && !redirectsResult && !mobileResult && !validationResult && !linksResult && !running && !filterRunning && !carsFilterRunning && !bannersRunning && !formsRunning && !subscriptionRunning && !apiRunning && !cardRunning && !cityRunning && !feedsRunning && !seoRunning && !redirectsRunning && !mobileRunning && !validationRunning && !linksRunning && !batchRunning" class="card empty">
         Отметьте тесты в разделе «Запуск всех тестов» и нажмите «Запустить» — или запустите отдельную проверку.
     </div>
 </div>

@@ -14,6 +14,8 @@ import {runFeedsTest} from './src/smoke/feeds.js'
 import {runSeoTest} from './src/smoke/seo.js'
 import {runRedirectsTest} from './src/smoke/redirects.js'
 import {runMobileTest} from './src/smoke/mobile.js'
+import {runValidationTest} from './src/smoke/validation.js'
+import {runLinksTest} from './src/smoke/links.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const HOST = process.env.SMOKE_HOST || '127.0.0.1'
@@ -51,6 +53,10 @@ let redirectsRunning = false
 let redirectsProgress = {phase: 'idle', total: 0, done: 0, current: null}
 let mobileRunning = false
 let mobileProgress = {phase: 'idle', total: 0, done: 0, current: null}
+let validationRunning = false
+let validationProgress = {phase: 'idle', total: 0, done: 0, current: null}
+let linksRunning = false
+let linksProgress = {phase: 'idle', total: 0, done: 0, current: null}
 
 function sendJson(res, status, data) {
     res.writeHead(status, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'})
@@ -128,6 +134,14 @@ const server = http.createServer(async (req, res) => {
 
         if (req.method === 'GET' && url.pathname === '/api/mobile-progress') {
             return sendJson(res, 200, {running: mobileRunning, ...mobileProgress})
+        }
+
+        if (req.method === 'GET' && url.pathname === '/api/validation-progress') {
+            return sendJson(res, 200, {running: validationRunning, ...validationProgress})
+        }
+
+        if (req.method === 'GET' && url.pathname === '/api/links-progress') {
+            return sendJson(res, 200, {running: linksRunning, ...linksProgress})
         }
 
         if (req.method === 'GET' && url.pathname === '/api/progress') {
@@ -388,6 +402,44 @@ const server = http.createServer(async (req, res) => {
                 return sendJson(res, 200, result)
             } finally {
                 mobileRunning = false
+            }
+        }
+
+        if (req.method === 'POST' && url.pathname === '/api/validation-run') {
+            if (validationRunning) return sendJson(res, 409, {error: 'Проверка валидации форм уже выполняется'})
+
+            const body = await readJson(req)
+            validationRunning = true
+            validationProgress = {phase: 'starting', total: 0, done: 0, current: null}
+            try {
+                const result = await runValidationTest({
+                    environment: body.environment,
+                    onProgress: (state) => {
+                        validationProgress = state
+                    },
+                })
+                return sendJson(res, 200, result)
+            } finally {
+                validationRunning = false
+            }
+        }
+
+        if (req.method === 'POST' && url.pathname === '/api/links-run') {
+            if (linksRunning) return sendJson(res, 409, {error: 'Проверка ссылок и изображений уже выполняется'})
+
+            const body = await readJson(req)
+            linksRunning = true
+            linksProgress = {phase: 'starting', total: 0, done: 0, current: null}
+            try {
+                const result = await runLinksTest({
+                    environment: body.environment,
+                    onProgress: (state) => {
+                        linksProgress = state
+                    },
+                })
+                return sendJson(res, 200, result)
+            } finally {
+                linksRunning = false
             }
         }
 
