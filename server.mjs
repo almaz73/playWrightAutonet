@@ -16,6 +16,7 @@ import {runRedirectsTest} from './src/smoke/redirects.js'
 import {runMobileTest} from './src/smoke/mobile.js'
 import {runValidationTest} from './src/smoke/validation.js'
 import {runLinksTest} from './src/smoke/links.js'
+import {runCatalogTest} from './src/smoke/catalog.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const HOST = process.env.SMOKE_HOST || '127.0.0.1'
@@ -57,6 +58,8 @@ let validationRunning = false
 let validationProgress = {phase: 'idle', total: 0, done: 0, current: null}
 let linksRunning = false
 let linksProgress = {phase: 'idle', total: 0, done: 0, current: null}
+let catalogRunning = false
+let catalogProgress = {phase: 'idle', total: 0, done: 0, current: null}
 
 function sendJson(res, status, data) {
     res.writeHead(status, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'})
@@ -142,6 +145,10 @@ const server = http.createServer(async (req, res) => {
 
         if (req.method === 'GET' && url.pathname === '/api/links-progress') {
             return sendJson(res, 200, {running: linksRunning, ...linksProgress})
+        }
+
+        if (req.method === 'GET' && url.pathname === '/api/catalog-progress') {
+            return sendJson(res, 200, {running: catalogRunning, ...catalogProgress})
         }
 
         if (req.method === 'GET' && url.pathname === '/api/progress') {
@@ -440,6 +447,25 @@ const server = http.createServer(async (req, res) => {
                 return sendJson(res, 200, result)
             } finally {
                 linksRunning = false
+            }
+        }
+
+        if (req.method === 'POST' && url.pathname === '/api/catalog-run') {
+            if (catalogRunning) return sendJson(res, 409, {error: 'Проверка сортировки и пагинации уже выполняется'})
+
+            const body = await readJson(req)
+            catalogRunning = true
+            catalogProgress = {phase: 'starting', total: 0, done: 0, current: null}
+            try {
+                const result = await runCatalogTest({
+                    environment: body.environment,
+                    onProgress: (state) => {
+                        catalogProgress = state
+                    },
+                })
+                return sendJson(res, 200, result)
+            } finally {
+                catalogRunning = false
             }
         }
 

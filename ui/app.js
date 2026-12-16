@@ -16,6 +16,7 @@ const TEST_DEFS = [
     {key: 'forms', label: 'Наличие всех заявок'},
     {key: 'subscription', label: 'Подписка на фильтр'},
     {key: 'links', label: 'Ссылки и изображения'},
+    {key: 'catalog', label: 'Сортировка и пагинация'},
 ]
 const STORAGE_KEY = 'autonet-smoke-tests'
 
@@ -126,6 +127,12 @@ createApp({
         const linksProgress = ref({phase: 'idle', total: 0, done: 0, current: null})
         const linksDetailsHidden = ref(false)
         let linksTimer = null
+        const catalogRunning = ref(false)
+        const catalogResult = ref(null)
+        const catalogError = ref('')
+        const catalogProgress = ref({phase: 'idle', total: 0, done: 0, current: null})
+        const catalogDetailsHidden = ref(false)
+        let catalogTimer = null
         const selectedTests = ref(loadSelectedTests())
         const batchRunning = ref(false)
         const batchCurrent = ref('')
@@ -142,7 +149,7 @@ createApp({
 
         const currentBase = computed(() => environments.value.find((env) => env.value === environment.value)?.baseUrl || '')
         const canRun = computed(() => !running.value && !batchRunning.value)
-        const anyRunning = computed(() => running.value || filterRunning.value || carsFilterRunning.value || bannersRunning.value || formsRunning.value || subscriptionRunning.value || apiRunning.value || cardRunning.value || cityRunning.value || feedsRunning.value || seoRunning.value || redirectsRunning.value || mobileRunning.value || validationRunning.value || linksRunning.value)
+        const anyRunning = computed(() => running.value || filterRunning.value || carsFilterRunning.value || bannersRunning.value || formsRunning.value || subscriptionRunning.value || apiRunning.value || cardRunning.value || cityRunning.value || feedsRunning.value || seoRunning.value || redirectsRunning.value || mobileRunning.value || validationRunning.value || linksRunning.value || catalogRunning.value)
         const busy = computed(() => batchRunning.value || anyRunning.value)
         const selectedCount = computed(() => TEST_DEFS.filter((test) => selectedTests.value[test.key]).length)
         const batchDisabled = computed(() => busy.value || !selectedCount.value)
@@ -236,6 +243,12 @@ createApp({
             if (state.phase === 'starting') return 'Запускаем проверку ссылок и изображений…'
             if (state.total) return `Шаг ${Math.min(state.done + 1, state.total)} из ${state.total}`
             return 'Проверяем ссылки и изображения…'
+        })
+        const catalogProgressText = computed(() => {
+            const state = catalogProgress.value
+            if (state.phase === 'starting') return 'Запускаем проверку сортировки и пагинации…'
+            if (state.total) return `Шаг ${Math.min(state.done + 1, state.total)} из ${state.total}`
+            return 'Проверяем сортировку и пагинацию каталога…'
         })
 
         const formatDate = (value) => new Date(value).toLocaleString('ru-RU')
@@ -370,6 +383,15 @@ createApp({
             try {
                 const response = await fetch('/api/links-progress', {cache: 'no-store'})
                 if (response.ok) linksProgress.value = await response.json()
+            } catch {
+                // следующий опрос повторит запрос
+            }
+        }
+
+        const pollCatalogProgress = async () => {
+            try {
+                const response = await fetch('/api/catalog-progress', {cache: 'no-store'})
+                if (response.ok) catalogProgress.value = await response.json()
             } catch {
                 // следующий опрос повторит запрос
             }
@@ -771,6 +793,32 @@ createApp({
             }
         }
 
+        const runCatalog = async () => {
+            catalogRunning.value = true
+            catalogError.value = ''
+            catalogResult.value = null
+            catalogDetailsHidden.value = false
+            catalogProgress.value = {phase: 'starting', total: 0, done: 0, current: null}
+            catalogTimer = setInterval(pollCatalogProgress, 500)
+            pollCatalogProgress()
+            try {
+                const response = await fetch('/api/catalog-run', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({environment: environment.value}),
+                })
+                const data = await response.json()
+                if (!response.ok) throw new Error(data.error || 'Не удалось запустить проверку')
+                catalogResult.value = data
+            } catch (runError) {
+                catalogError.value = runError.message
+            } finally {
+                clearInterval(catalogTimer)
+                catalogTimer = null
+                catalogRunning.value = false
+            }
+        }
+
         const runAll = async () => {
             const runners = {
                 api: runApi,
@@ -788,6 +836,7 @@ createApp({
                 forms: runForms,
                 subscription: runSubscription,
                 links: runLinks,
+                catalog: runCatalog,
             }
             const queue = TEST_DEFS.filter((test) => selectedTests.value[test.key])
             if (!queue.length || busy.value) return
@@ -823,6 +872,8 @@ createApp({
             validationError.value = ''
             linksResult.value = null
             linksError.value = ''
+            catalogResult.value = null
+            catalogError.value = ''
 
             batchRunning.value = true
             batchDone.value = 0
@@ -940,6 +991,12 @@ createApp({
             linksProgress,
             linksDetailsHidden,
             linksProgressText,
+            catalogRunning,
+            catalogResult,
+            catalogError,
+            catalogProgress,
+            catalogDetailsHidden,
+            catalogProgressText,
             currentBase,
             canRun,
             formatDate,
@@ -958,6 +1015,7 @@ createApp({
             runMobile,
             runValidation,
             runLinks,
+            runCatalog,
         }
     },
 }).mount('#app')
