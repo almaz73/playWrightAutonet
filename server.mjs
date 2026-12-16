@@ -18,6 +18,7 @@ import {runValidationTest} from './src/smoke/validation.js'
 import {runLinksTest} from './src/smoke/links.js'
 import {runCatalogTest} from './src/smoke/catalog.js'
 import {runJsonLdTest} from './src/smoke/jsonld.js'
+import {runPerfTest} from './src/smoke/perf.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const HOST = process.env.SMOKE_HOST || '127.0.0.1'
@@ -63,6 +64,8 @@ let catalogRunning = false
 let catalogProgress = {phase: 'idle', total: 0, done: 0, current: null}
 let jsonldRunning = false
 let jsonldProgress = {phase: 'idle', total: 0, done: 0, current: null}
+let perfRunning = false
+let perfProgress = {phase: 'idle', total: 0, done: 0, current: null}
 
 function sendJson(res, status, data) {
     res.writeHead(status, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'})
@@ -156,6 +159,10 @@ const server = http.createServer(async (req, res) => {
 
         if (req.method === 'GET' && url.pathname === '/api/jsonld-progress') {
             return sendJson(res, 200, {running: jsonldRunning, ...jsonldProgress})
+        }
+
+        if (req.method === 'GET' && url.pathname === '/api/perf-progress') {
+            return sendJson(res, 200, {running: perfRunning, ...perfProgress})
         }
 
         if (req.method === 'GET' && url.pathname === '/api/progress') {
@@ -492,6 +499,25 @@ const server = http.createServer(async (req, res) => {
                 return sendJson(res, 200, result)
             } finally {
                 jsonldRunning = false
+            }
+        }
+
+        if (req.method === 'POST' && url.pathname === '/api/perf-run') {
+            if (perfRunning) return sendJson(res, 409, {error: 'Проверка производительности уже выполняется'})
+
+            const body = await readJson(req)
+            perfRunning = true
+            perfProgress = {phase: 'starting', total: 0, done: 0, current: null}
+            try {
+                const result = await runPerfTest({
+                    environment: body.environment,
+                    onProgress: (state) => {
+                        perfProgress = state
+                    },
+                })
+                return sendJson(res, 200, result)
+            } finally {
+                perfRunning = false
             }
         }
 

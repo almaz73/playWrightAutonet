@@ -948,7 +948,53 @@
     </div>
     </template>
 
-    <div v-if="!result && !filterResult && !carsFilterResult && !bannersResult && !formsResult && !subscriptionResult && !apiResult && !cardResult && !cityResult && !feedsResult && !seoResult && !redirectsResult && !mobileResult && !validationResult && !linksResult && !catalogResult && !jsonldResult && !running && !filterRunning && !carsFilterRunning && !bannersRunning && !formsRunning && !subscriptionRunning && !apiRunning && !cardRunning && !cityRunning && !feedsRunning && !seoRunning && !redirectsRunning && !mobileRunning && !validationRunning && !linksRunning && !catalogRunning && !jsonldRunning && !batchRunning" class="card empty">
+    <template v-if="selectedTests.perf">
+    <div class="card test">
+        <h2>Проверка производительности</h2>
+        <div class="muted">Playwright открывает главную, /cars и случайную карточку в чистом контексте (без кэша) и замеряет TTFB, LCP, число HTTP-запросов и вес страницы (transfer size). Пороги мягкие — при превышении шаг помечается предупреждением, но тест остаётся успешным: TTFB &gt; 1500 мс, LCP &gt; 3500 мс, запросов &gt; 200, вес &gt; 4,5 МБ.</div>
+        <div class="row" style="margin-top: 16px">
+            <span class="muted" v-if="currentBase">{{ currentBase }}</span>
+            <button :disabled="perfRunning || batchRunning" @click="runPerf">
+                {{ perfRunning ? 'Замеряем…' : 'Замерить производительность' }}
+            </button>
+        </div>
+    </div>
+
+    <div v-if="perfError" class="error-box">{{ perfError }}</div>
+
+    <div v-if="perfRunning" class="card progress-box">
+        <span class="spinner"></span>
+        <span>{{ perfProgressText }}</span>
+        <span class="muted" v-if="perfProgress.current">{{ perfProgress.current }}</span>
+    </div>
+
+    <div v-if="perfResult" class="card">
+        <div class="summary">
+            <span class="badge" :class="perfResult.ok ? (perfResult.warnings ? 'warn' : 'ok') : 'fail'">
+                {{ perfResult.ok ? (perfResult.warnings ? 'Есть предупреждения' : 'Метрики в норме') : 'Есть проблемы' }}
+            </span>
+            <span class="muted">{{ perfResult.label }} · {{ perfResult.baseUrl }}</span>
+            <span class="muted" v-if="perfResult.warnings">Предупреждений: {{ perfResult.warnings }}</span>
+            <span class="muted">Длительность: {{ perfResult.durationMs }} мс</span>
+            <button type="button" class="toggle" @click="perfDetailsHidden = !perfDetailsHidden">
+                {{ perfDetailsHidden ? 'Показать' : 'Скрыть' }}
+            </button>
+        </div>
+
+        <div v-show="!perfDetailsHidden">
+            <div v-for="(step, index) in perfResult.steps" :key="index" class="result">
+                <div class="result-row">
+                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
+                    <span class="result-path">{{ step.label }}</span>
+                    <span class="result-url" :class="{'result-url--wrap': !step.ok || step.warning, 'result-url--warn': step.warning}">{{ step.detail }}</span>
+                    <span class="result-time">{{ step.durationMs }} мс</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    </template>
+
+    <div v-if="!result && !filterResult && !carsFilterResult && !bannersResult && !formsResult && !subscriptionResult && !apiResult && !cardResult && !cityResult && !feedsResult && !seoResult && !redirectsResult && !mobileResult && !validationResult && !linksResult && !catalogResult && !jsonldResult && !perfResult && !running && !filterRunning && !carsFilterRunning && !bannersRunning && !formsRunning && !subscriptionRunning && !apiRunning && !cardRunning && !cityRunning && !feedsRunning && !seoRunning && !redirectsRunning && !mobileRunning && !validationRunning && !linksRunning && !catalogRunning && !jsonldRunning && !perfRunning && !batchRunning" class="card empty">
         Отметьте тесты в разделе «Запуск всех тестов» и нажмите «Запустить» — или запустите отдельную проверку.
     </div>
 </div>

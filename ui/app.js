@@ -18,6 +18,7 @@ const TEST_DEFS = [
     {key: 'links', label: 'Ссылки и изображения'},
     {key: 'catalog', label: 'Сортировка и пагинация'},
     {key: 'jsonld', label: 'JSON-LD разметка'},
+    {key: 'perf', label: 'Производительность'},
 ]
 const STORAGE_KEY = 'autonet-smoke-tests'
 
@@ -140,6 +141,12 @@ createApp({
         const jsonldProgress = ref({phase: 'idle', total: 0, done: 0, current: null})
         const jsonldDetailsHidden = ref(false)
         let jsonldTimer = null
+        const perfRunning = ref(false)
+        const perfResult = ref(null)
+        const perfError = ref('')
+        const perfProgress = ref({phase: 'idle', total: 0, done: 0, current: null})
+        const perfDetailsHidden = ref(false)
+        let perfTimer = null
         const selectedTests = ref(loadSelectedTests())
         const batchRunning = ref(false)
         const batchCurrent = ref('')
@@ -156,7 +163,7 @@ createApp({
 
         const currentBase = computed(() => environments.value.find((env) => env.value === environment.value)?.baseUrl || '')
         const canRun = computed(() => !running.value && !batchRunning.value)
-        const anyRunning = computed(() => running.value || filterRunning.value || carsFilterRunning.value || bannersRunning.value || formsRunning.value || subscriptionRunning.value || apiRunning.value || cardRunning.value || cityRunning.value || feedsRunning.value || seoRunning.value || redirectsRunning.value || mobileRunning.value || validationRunning.value || linksRunning.value || catalogRunning.value || jsonldRunning.value)
+        const anyRunning = computed(() => running.value || filterRunning.value || carsFilterRunning.value || bannersRunning.value || formsRunning.value || subscriptionRunning.value || apiRunning.value || cardRunning.value || cityRunning.value || feedsRunning.value || seoRunning.value || redirectsRunning.value || mobileRunning.value || validationRunning.value || linksRunning.value || catalogRunning.value || jsonldRunning.value || perfRunning.value)
         const busy = computed(() => batchRunning.value || anyRunning.value)
         const selectedCount = computed(() => TEST_DEFS.filter((test) => selectedTests.value[test.key]).length)
         const batchDisabled = computed(() => busy.value || !selectedCount.value)
@@ -262,6 +269,12 @@ createApp({
             if (state.phase === 'starting') return 'Запускаем проверку JSON-LD…'
             if (state.total) return `Шаг ${Math.min(state.done + 1, state.total)} из ${state.total}`
             return 'Проверяем микроразметку JSON-LD…'
+        })
+        const perfProgressText = computed(() => {
+            const state = perfProgress.value
+            if (state.phase === 'starting') return 'Запускаем замеры производительности…'
+            if (state.total) return `Шаг ${Math.min(state.done + 1, state.total)} из ${state.total}`
+            return 'Замеряем производительность…'
         })
 
         const formatDate = (value) => new Date(value).toLocaleString('ru-RU')
@@ -414,6 +427,15 @@ createApp({
             try {
                 const response = await fetch('/api/jsonld-progress', {cache: 'no-store'})
                 if (response.ok) jsonldProgress.value = await response.json()
+            } catch {
+                // следующий опрос повторит запрос
+            }
+        }
+
+        const pollPerfProgress = async () => {
+            try {
+                const response = await fetch('/api/perf-progress', {cache: 'no-store'})
+                if (response.ok) perfProgress.value = await response.json()
             } catch {
                 // следующий опрос повторит запрос
             }
@@ -867,6 +889,32 @@ createApp({
             }
         }
 
+        const runPerf = async () => {
+            perfRunning.value = true
+            perfError.value = ''
+            perfResult.value = null
+            perfDetailsHidden.value = false
+            perfProgress.value = {phase: 'starting', total: 0, done: 0, current: null}
+            perfTimer = setInterval(pollPerfProgress, 500)
+            pollPerfProgress()
+            try {
+                const response = await fetch('/api/perf-run', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({environment: environment.value}),
+                })
+                const data = await response.json()
+                if (!response.ok) throw new Error(data.error || 'Не удалось запустить проверку')
+                perfResult.value = data
+            } catch (runError) {
+                perfError.value = runError.message
+            } finally {
+                clearInterval(perfTimer)
+                perfTimer = null
+                perfRunning.value = false
+            }
+        }
+
         const runAll = async () => {
             const runners = {
                 api: runApi,
@@ -886,6 +934,7 @@ createApp({
                 links: runLinks,
                 catalog: runCatalog,
                 jsonld: runJsonLd,
+                perf: runPerf,
             }
             const queue = TEST_DEFS.filter((test) => selectedTests.value[test.key])
             if (!queue.length || busy.value) return
@@ -925,6 +974,8 @@ createApp({
             catalogError.value = ''
             jsonldResult.value = null
             jsonldError.value = ''
+            perfResult.value = null
+            perfError.value = ''
 
             batchRunning.value = true
             batchDone.value = 0
@@ -1054,6 +1105,12 @@ createApp({
             jsonldProgress,
             jsonldDetailsHidden,
             jsonldProgressText,
+            perfRunning,
+            perfResult,
+            perfError,
+            perfProgress,
+            perfDetailsHidden,
+            perfProgressText,
             currentBase,
             canRun,
             formatDate,
@@ -1074,6 +1131,7 @@ createApp({
             runLinks,
             runCatalog,
             runJsonLd,
+            runPerf,
         }
     },
 }).mount('#app')
