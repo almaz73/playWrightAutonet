@@ -166,8 +166,17 @@ createApp({
         const anyRunning = computed(() => running.value || filterRunning.value || carsFilterRunning.value || bannersRunning.value || formsRunning.value || subscriptionRunning.value || apiRunning.value || cardRunning.value || cityRunning.value || feedsRunning.value || seoRunning.value || redirectsRunning.value || mobileRunning.value || validationRunning.value || linksRunning.value || catalogRunning.value || jsonldRunning.value || perfRunning.value)
         const busy = computed(() => batchRunning.value || anyRunning.value)
         const selectedCount = computed(() => TEST_DEFS.filter((test) => selectedTests.value[test.key]).length)
+        const allTestsSelected = computed(() => selectedCount.value === TEST_DEFS.length)
+        const noTestsSelected = computed(() => selectedCount.value === 0)
         const batchDisabled = computed(() => busy.value || !selectedCount.value)
         const batchProgressText = computed(() => `Выполняется ${Math.min(batchDone.value + 1, batchTotal.value)} из ${batchTotal.value}`)
+
+        const selectAllTests = () => {
+            for (const test of TEST_DEFS) selectedTests.value[test.key] = true
+        }
+        const clearAllTests = () => {
+            for (const test of TEST_DEFS) selectedTests.value[test.key] = false
+        }
         const progressText = computed(() => {
             const state = progress.value
             if (state.phase === 'starting' || state.phase === 'discovering') return 'Читаем меню на главной…'
@@ -997,6 +1006,10 @@ createApp({
             environment,
             testDefs: TEST_DEFS,
             selectedTests,
+            allTestsSelected,
+            noTestsSelected,
+            selectAllTests,
+            clearAllTests,
             batchRunning,
             batchCurrent,
             batchProgressText,
