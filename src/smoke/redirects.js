@@ -145,7 +145,7 @@ export async function runRedirectsTest({environment, timeout = 30000, onProgress
     const total = 2 + LEGACY_URLS.length
     const steps = []
 
-    const step = async (label, action) => {
+    const step = async (label, action, expected) => {
         onProgress?.({phase: 'running', done: steps.length, total, current: label})
         const started = Date.now()
         try {
@@ -156,17 +156,21 @@ export async function runRedirectsTest({environment, timeout = 30000, onProgress
                 detail: warning ? value.detail : String(value),
                 ok: true,
                 warning,
+                expected,
                 durationMs: Date.now() - started,
             })
         } catch (error) {
-            steps.push({label, detail: error.message, ok: false, warning: false, durationMs: Date.now() - started})
+            steps.push({label, detail: error.message, ok: false, warning: false, expected, durationMs: Date.now() - started})
         }
     }
 
-    await step('Несуществующий путь: 404', () => checkNotFound(baseUrl, notFoundPath, requestTimeout))
-    await step('http → https: 301', () => checkUpgrade(baseUrl, requestTimeout))
+    await step('Несуществующий путь: 404', () => checkNotFound(baseUrl, notFoundPath, requestTimeout),
+        'Несуществующий путь отдаёт 404 с HTML-страницей и отметкой 404 — не 200, не 3xx и не 5xx.')
+    await step('http → https: 301', () => checkUpgrade(baseUrl, requestTimeout),
+        'HTTP-адреса / и /cars отвечают 301 на тот же путь по HTTPS; 308/302/307 — предупреждение, локально не проверить.')
     for (const item of LEGACY_URLS) {
-        await step(`${item.label}: 301`, () => checkLegacy(baseUrl, item, requestTimeout))
+        await step(`${item.label}: 301`, () => checkLegacy(baseUrl, item, requestTimeout),
+            `Старый адрес ${item.path} отвечает 301 на ${item.target}, цель открывается 200, лишних редиректов нет.`)
     }
 
     onProgress?.({phase: 'done', done: steps.length, total, current: null})

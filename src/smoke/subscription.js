@@ -77,15 +77,15 @@ export async function runSubscriptionTest({environment, timeout = 30000, onProgr
     let message = ''
     let captchaChallenge = null
 
-    const step = async (label, action) => {
+    const step = async (label, action, expected) => {
         onProgress?.({phase: 'running', done: steps.length, total, current: label})
         const started = Date.now()
         try {
             const detail = await action()
-            steps.push({label, detail, ok: true, durationMs: Date.now() - started})
+            steps.push({label, detail, ok: true, expected, durationMs: Date.now() - started})
             return detail
         } catch (error) {
-            steps.push({label, detail: error.message, ok: false, durationMs: Date.now() - started})
+            steps.push({label, detail: error.message, ok: false, expected, durationMs: Date.now() - started})
             throw error
         }
     }
@@ -102,7 +102,7 @@ export async function runSubscriptionTest({environment, timeout = 30000, onProgr
             if (status !== 200) throw new Error(`страница ответила ${status ?? 'без статуса'}`)
             await page.waitForSelector(BRAND_OPTIONS, {state: 'attached', timeout})
             return `/cars · ${status}`
-        })
+        }, '/cars отвечает 200 и загружает варианты марок для фильтра.')
 
         await step('Марка выбрана', async () => {
             brand = ((await page.locator(BRAND_OPTIONS).first().textContent()) || '').trim()
@@ -113,7 +113,7 @@ export async function runSubscriptionTest({environment, timeout = 30000, onProgr
             await page.locator(BRAND_OPTIONS).first().click()
             await listResponse
             return brand
-        })
+        }, 'Выбор марки отправляет запрос /api/getList с brand и получает ответ 200.')
 
         await step('Фильтр сохранён', async () => {
             await page.locator(APPLY_BUTTON).click()
@@ -129,7 +129,7 @@ export async function runSubscriptionTest({environment, timeout = 30000, onProgr
             })
             if (!filter) throw new Error('сайт не запомнил фильтр в личной комнате')
             return filter
-        })
+        }, 'Клик по «Найдено» ведёт на отфильтрованную витрину /cars/… и сохраняет фильтр в localStorage MyFilters.')
 
         await step('Личная комната открыта', async () => {
             const response = await page.goto(`${baseUrl}${MY_FILTERS_PATH}`, {waitUntil: 'domcontentloaded', timeout})
@@ -139,7 +139,7 @@ export async function runSubscriptionTest({environment, timeout = 30000, onProgr
             const item = page.locator('.personal-filter').first()
             await item.waitFor({state: 'visible', timeout})
             return `${MY_FILTERS_PATH} · фильтр «${(await item.locator('.personal-filter__title').innerText()).trim()}»`
-        })
+        }, `Страница личной комнаты ${MY_FILTERS_PATH} отвечает 200, и в ней виден сохранённый фильтр.`)
 
         await step('Форма подписки раскрыта', async () => {
             const challengeResponse = page.waitForResponse(isCaptchaChallenge, {timeout})
@@ -149,11 +149,11 @@ export async function runSubscriptionTest({environment, timeout = 30000, onProgr
             await form.waitFor({state: 'visible', timeout})
             captchaChallenge = await (await challengeResponse).json()
             return 'поля e-mail и согласия на месте'
-        })
+        }, 'По клику «Подписаться» раскрывается форма .personal-subscribe с полями e-mail и согласия, приходит задание капчи.')
 
         await step('Капча пройдена', async () => {
             return solveCaptcha(page, captchaChallenge, timeout)
-        })
+        }, 'Ползунок капчи встаёт на позицию задания, капча получает отметку checked и токен.')
 
         await step('Подписка отправлена', async () => {
             const form = page.locator('.personal-subscribe').first()
@@ -172,7 +172,7 @@ export async function runSubscriptionTest({environment, timeout = 30000, onProgr
 
             message = data.message || 'Подписка оформлена'
             return `${EMAIL} · ${message}`
-        })
+        }, 'POST /api/subscription с e-mail и согласием отвечает 200 и сообщением об успешном оформлении подписки.')
 
         await step('Статус подписки', async () => {
             const status = page.locator('.personal-filter__status').first()
@@ -181,7 +181,7 @@ export async function runSubscriptionTest({environment, timeout = 30000, onProgr
             if (!text.includes('Подписка оформлена')) throw new Error(`неожиданный статус «${text}»`)
             if (!text.includes(EMAIL)) throw new Error(`в статусе нет адреса ${EMAIL}`)
             return text
-        })
+        }, 'После отправки у фильтра отображается статус «Подписка оформлена» с указанным e-mail.')
     } catch (error) {
         failure = error.message
     } finally {

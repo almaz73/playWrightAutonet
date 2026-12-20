@@ -103,7 +103,7 @@ export async function runApiTest({environment, timeout = 20000, onProgress} = {}
         return target.href
     }
 
-    const step = async (label, action) => {
+    const step = async (label, action, expected) => {
         onProgress?.({phase: 'running', done: steps.length, total, current: label})
         const started = Date.now()
         try {
@@ -114,10 +114,11 @@ export async function runApiTest({environment, timeout = 20000, onProgress} = {}
                 detail: warning ? value.detail : String(value),
                 ok: true,
                 warning,
+                expected,
                 durationMs: Date.now() - started,
             })
         } catch (error) {
-            steps.push({label, detail: error.message, ok: false, warning: false, durationMs: Date.now() - started})
+            steps.push({label, detail: error.message, ok: false, warning: false, expected, durationMs: Date.now() - started})
         }
     }
 
@@ -133,28 +134,28 @@ export async function runApiTest({environment, timeout = 20000, onProgress} = {}
         cars = data.items
         totalCount = count
         return `${data.items.length} из ${count}`
-    })
+    }, 'Ответ 200 с валидным JSON: массив items не пуст, totalCount > 0 и не меньше числа items.')
 
     await step('Поля карточек', () => {
         if (!cars.length) throw new Error('нет данных: каталог не получен')
         const problems = cardProblems(cars)
         if (problems) throw new Error(problems)
         return `${cars.length} карточек · марка, модель, ссылка и цена на месте`
-    })
+    }, 'У каждой машины в выдаче заполнены марка, модель, ссылка на карточку и цена.')
 
     await step('Фото в выдаче', () => {
         if (!cars.length) throw new Error('нет данных: каталог не получен')
         const missing = missingPhotos(cars)
         if (missing) return {warning: true, detail: `${missing} из ${cars.length} без фото · карточки откроются с заглушкой`}
         return `${cars.length} карточек · фото есть у всех`
-    })
+    }, 'У всех карточек каталога есть хотя бы одно фото.')
 
     await step('Год и пробег', () => {
         if (!cars.length) throw new Error('нет данных: каталог не получен')
         const warnings = yearMileageWarnings(cars)
         if (warnings) return {warning: true, detail: warnings}
         return `${cars.length} карточек · годы и пробег заполнены`
-    })
+    }, 'У всех машин год выпуска и пробег заполнены и находятся в разумных пределах.')
 
     await step('/api/getListCount: счётчик', async () => {
         const data = await getJson(url('/api/getListCount'), timeout)
@@ -162,7 +163,7 @@ export async function runApiTest({environment, timeout = 20000, onProgress} = {}
         if (!(count > 0)) throw new Error(`totalCount «${data?.totalCount}»`)
         if (totalCount && count !== totalCount) throw new Error(`${count} против ${totalCount} в getList`)
         return String(count)
-    })
+    }, 'Ответ 200, totalCount > 0 и совпадает с totalCount из /api/getList.')
 
     await step('/api/getCarCount: марки', async () => {
         const brands = await getJson(url('/api/getCarCount'), timeout)
@@ -177,7 +178,7 @@ export async function runApiTest({environment, timeout = 20000, onProgress} = {}
             return {warning: true, detail: `${detail} · в каталоге ${totalCount}: есть авто без марки или кэш не обновился`}
         }
         return detail
-    })
+    }, 'Список марок не пуст, у каждой марки есть название и количество; сумма количеств равна totalCount каталога.')
 
     await step('/api/getLatestCarArrivials: новые', async () => {
         const data = await getJson(url('/api/getLatestCarArrivials', {page: 1}), timeout)
@@ -199,7 +200,7 @@ export async function runApiTest({environment, timeout = 20000, onProgress} = {}
             return {warning: true, detail: `${data.items.length} авто · ${missing} без фото`}
         }
         return `${data.items.length} авто · страниц ${data.totalPages ?? '—'}`
-    })
+    }, 'Ответ 200 с непустым массивом items: у новых авто заполнены поля и есть фото.')
 
     await step('Фильтрованная выдача', async () => {
         const brand = cars.find((car) => !isBlank(car.brand))?.brand
@@ -221,7 +222,7 @@ export async function runApiTest({environment, timeout = 20000, onProgress} = {}
         const brandCity = `${brand}${city ? ' · ' + city : ''}`
         if (missing) return {warning: true, detail: `${brandCity} · ${count} авто · ${missing} без фото`}
         return `${brandCity} · ${count} авто`
-    })
+    }, 'Фильтр по марке (и городу) возвращает 200 с непустой выдачей, заполненными полями и фото.')
 
     onProgress?.({phase: 'done', done: steps.length, total, current: null})
 

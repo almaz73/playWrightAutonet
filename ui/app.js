@@ -177,6 +177,14 @@ createApp({
         const clearAllTests = () => {
             for (const test of TEST_DEFS) selectedTests.value[test.key] = false
         }
+
+        // пояснение к бейджу «Внимание» / «Ошибка»: как должно быть по этому шагу
+        const badgeTitle = (step) => {
+            if (!step || !step.expected) return null
+            if (step.warning) return `Как должно быть: ${step.expected}`
+            if (!step.ok) return `Ожидается: ${step.expected}`
+            return null
+        }
         const progressText = computed(() => {
             const state = progress.value
             if (state.phase === 'starting' || state.phase === 'discovering') return 'Читаем меню на главной…'
@@ -1010,6 +1018,7 @@ createApp({
             noTestsSelected,
             selectAllTests,
             clearAllTests,
+            badgeTitle,
             batchRunning,
             batchCurrent,
             batchProgressText,

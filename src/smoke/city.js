@@ -31,7 +31,7 @@ export async function runCityTest({environment, timeout = 30000, onProgress} = {
     let dealerCount = 0
     let cardCount = 0
 
-    const step = async (label, action) => {
+    const step = async (label, action, expected) => {
         onProgress?.({phase: 'running', done: steps.length, total, current: label})
         const started = Date.now()
         try {
@@ -42,10 +42,11 @@ export async function runCityTest({environment, timeout = 30000, onProgress} = {
                 detail: warning ? value.detail : String(value),
                 ok: true,
                 warning,
+                expected,
                 durationMs: Date.now() - started,
             })
         } catch (error) {
-            steps.push({label, detail: error.message, ok: false, warning: false, durationMs: Date.now() - started})
+            steps.push({label, detail: error.message, ok: false, warning: false, expected, durationMs: Date.now() - started})
             throw error
         }
     }
@@ -134,7 +135,7 @@ export async function runCityTest({environment, timeout = 30000, onProgress} = {
                 return {warning: true, detail: `в шапке уже ${headerCity}, ждали Россию · счётчик ${beforeCount}`}
             }
             return `Россия · счётчик ${beforeCount}`
-        })
+        }, 'Главная отвечает 200, в шапке выбрана «Россия», список городов и счётчик предложений загружены.')
 
         await step('Город выбран в шапке', async () => {
             // берём город, у которого есть и авто, и салоны: тогда проверяемы витрина и подвал
@@ -178,7 +179,7 @@ export async function runCityTest({environment, timeout = 30000, onProgress} = {
             if (stored !== city) throw new Error(`в localStorage «${stored}», выбрали ${city}`)
 
             return `${city} · салонов в базе: ${dealerCount}`
-        })
+        }, 'Выбранный город отображается в шапке и сохраняется в localStorage (selectedCity).')
 
         await step('Витрина и счётчик', async () => {
             const data = await page.evaluate((name) => fetch(
@@ -204,7 +205,7 @@ export async function runCityTest({environment, timeout = 30000, onProgress} = {
                 return {warning: true, detail: `${detail} · у остальных другой город`}
             }
             return detail
-        })
+        }, 'Счётчик и метка города показывают выбранный город, карточки спецпредложений на главной — из этого же города.')
 
         await step('Переход на /cars', async () => {
             const navResponse = page.waitForResponse((response) => {
@@ -221,7 +222,7 @@ export async function runCityTest({environment, timeout = 30000, onProgress} = {
             if (status !== 200) throw new Error(`/cars ответил ${status}`)
             await page.waitForLoadState('domcontentloaded')
             return `/cars · ${status}`
-        })
+        }, 'Клик по ссылке «Автомобили» открывает страницу /cars с кодом 200.')
 
         await step('Город сохранён на /cars', async () => {
             await page.waitForFunction((name) => {
@@ -234,7 +235,7 @@ export async function runCityTest({environment, timeout = 30000, onProgress} = {
             const stored = await page.evaluate(() => localStorage.getItem('selectedCity'))
             if (stored !== city) throw new Error(`после перехода в localStorage «${stored}»`)
             return `${city} · счётчик ${afterCount}`
-        })
+        }, 'На /cars выбран тот же город: совпадают шапка, метка города, счётчик и localStorage.')
 
         await step('Витрина на /cars', async () => {
             const stats = await waitVitrina(timeout)
@@ -252,7 +253,7 @@ export async function runCityTest({environment, timeout = 30000, onProgress} = {
                 return {warning: true, detail: `${detail} · у остальных другой город`}
             }
             return detail
-        })
+        }, 'Все карточки каталога на /cars — из выбранного города, запрос /api/getList идёт с параметром city.')
 
         await step('Перезагрузка /cars', async () => {
             const response = await page.reload({waitUntil: 'domcontentloaded', timeout})
@@ -275,7 +276,7 @@ export async function runCityTest({environment, timeout = 30000, onProgress} = {
                 return {warning: true, detail: `${city} · счётчик ${afterCount} · у ${stats.cards - stats.matched} карточек другой город`}
             }
             return `${city} · счётчик ${afterCount} · город сохранился`
-        })
+        }, 'После перезагрузки /cars с кодом 200 выбранный город, счётчик и витрина сохраняются.')
 
         await step('Подвал: салоны города', async () => {
             await page.waitForFunction(
@@ -311,7 +312,7 @@ export async function runCityTest({environment, timeout = 30000, onProgress} = {
                 throw new Error(`адреса не совпали с салонами ${city} — ${parts.join(' · ')}`)
             }
             return `салоны города: ${shown.length} · все совпали`
-        })
+        }, 'В подвале указан выбранный город и все адреса его салонов из /api/getDealers, без пропусков и лишних.')
 
         await step('JS-ошибки', () => {
             if (pageErrors.length) {
@@ -323,7 +324,7 @@ export async function runCityTest({environment, timeout = 30000, onProgress} = {
                 return {warning: true, detail: consoleErrors.slice(0, 3).join('; ') + rest}
             }
             return 'ошибок нет'
-        })
+        }, 'При переключении города и переходах нет JS-ошибок (pageerror) и ошибок в консоли браузера.')
     } catch (error) {
         failure = error.message
     } finally {

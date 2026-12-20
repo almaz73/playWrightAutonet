@@ -119,6 +119,7 @@ export async function runSmoke({environment, timeout = 30000, onProgress} = {}) 
                 status,
                 title,
                 ok: !error && status === 200,
+                expected: 'Страница должна ответить 200 и открыться без ошибок навигации.',
                 error,
                 pageErrors,
                 durationMs: Date.now() - started,

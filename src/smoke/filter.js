@@ -48,15 +48,15 @@ export async function runFilterTest({environment, path: startPath = '/', timeout
     let totalCount = 0
     let resultPath = ''
 
-    const step = async (label, action) => {
+    const step = async (label, action, expected) => {
         onProgress?.({phase: 'running', done: steps.length, total, current: label})
         const started = Date.now()
         try {
             const detail = await action()
-            steps.push({label, detail, ok: true, durationMs: Date.now() - started})
+            steps.push({label, detail, ok: true, expected, durationMs: Date.now() - started})
             return detail
         } catch (error) {
-            steps.push({label, detail: error.message, ok: false, durationMs: Date.now() - started})
+            steps.push({label, detail: error.message, ok: false, expected, durationMs: Date.now() - started})
             throw error
         }
     }
@@ -80,14 +80,14 @@ export async function runFilterTest({environment, path: startPath = '/', timeout
             const status = response?.status() ?? null
             if (status !== 200) throw new Error(`страница ответила ${status ?? 'без статуса'}`)
             return `${startPath} · ${status}`
-        })
+        }, 'Страница фильтра отвечает 200.')
 
         await step('Марки загружены', async () => {
             await page.waitForSelector(BRAND_OPTIONS, {state: 'attached', timeout})
             const count = await page.locator(BRAND_OPTIONS).count()
             if (!count) throw new Error('в комбобоксе «Марка» нет вариантов')
             return `${count} марок`
-        })
+        }, 'В комбобоксе «Марка» загружены варианты для выбора.')
 
         await step('Счётчик найденных авто', async () => {
             await page.waitForFunction(
@@ -98,7 +98,7 @@ export async function runFilterTest({environment, path: startPath = '/', timeout
             const initial = digits(await page.locator(COUNT_FIELD).innerText())
             if (!initial) throw new Error('количество предложений не загрузилось')
             return `Всего ${initial} ${plural(initial, ['предложение', 'предложения', 'предложений'])}`
-        })
+        }, `Счётчик «Найдено» показывает число предложений (${COUNT_FIELD} содержит цифры).`)
 
         // раскрываем расширенный фильтр первым: он перезагружает комбобоксы и сбрасывает выбранные значения
         await step('Расширенный фильтр раскрыт', async () => {
@@ -114,7 +114,7 @@ export async function runFilterTest({environment, path: startPath = '/', timeout
             if (!active) throw new Error('класс active не появился у .filter-fields')
             if (!(await page.locator(WHEEL_COMBO).isVisible())) throw new Error('поле «Руль» осталось скрытым')
             return 'Дополнительные поля доступны'
-        })
+        }, 'После клика по «Расширенному фильтру» блок .filter-fields получает active, /api/getColorList отвечает 200, поле «Руль» видно.')
 
         await step('Марка выбрана', async () => {
             brand = ((await page.locator(BRAND_OPTIONS).first().textContent()) || '').trim()
@@ -125,7 +125,7 @@ export async function runFilterTest({environment, path: startPath = '/', timeout
             await page.locator(BRAND_OPTIONS).first().click()
             await readCount(await listResponse)
             return brand
-        })
+        }, 'Выбор марки отправляет /api/getList с параметром brand и возвращает непустой totalCount.')
 
         await step('Город выбран', async () => {
             const texts = (await page.locator(CITY_OPTIONS).allTextContents()).map((item) => item.trim())
@@ -139,7 +139,7 @@ export async function runFilterTest({environment, path: startPath = '/', timeout
             await page.locator(`${CITY_COMBO} .big_comb__items`).getByText(city, {exact: true}).click()
             const count = await readCount(await listResponse)
             return `${city} · ${count} ${plural(count, ['предложение', 'предложения', 'предложений'])}`
-        })
+        }, 'Выбор города отправляет /api/getList с параметром city и возвращает непустой totalCount.')
 
         await step(`Год от ${YEAR_FROM}`, async () => {
             const listResponse = waitForList(page, {yearReleasedFrom: YEAR_FROM}, timeout)
@@ -147,7 +147,7 @@ export async function runFilterTest({environment, path: startPath = '/', timeout
             await page.keyboard.press('Tab')
             const count = await readCount(await listResponse)
             return `с ${YEAR_FROM} года · ${count} ${plural(count, ['предложение', 'предложения', 'предложений'])}`
-        })
+        }, `Ввод «Год от ${YEAR_FROM}» отправляет /api/getList с yearReleasedFrom=${YEAR_FROM} и возвращает непустой totalCount.`)
 
         await step(`Руль «${WHEEL}» выбран`, async () => {
             const listResponse = waitForList(page, {wheelType: WHEEL}, timeout)
@@ -155,7 +155,7 @@ export async function runFilterTest({environment, path: startPath = '/', timeout
             await page.locator(`${WHEEL_COMBO} .big_comb__items`).getByText(WHEEL, {exact: true}).click()
             const count = await readCount(await listResponse)
             return `${WHEEL} · ${count} ${plural(count, ['предложение', 'предложения', 'предложений'])}`
-        })
+        }, `Выбор руля «${WHEEL}» отправляет /api/getList с параметром wheelType и возвращает непустой totalCount.`)
 
         await step('Фильтр применился', async () => {
             await page.waitForFunction(
@@ -191,7 +191,7 @@ export async function runFilterTest({environment, path: startPath = '/', timeout
             }
 
             return `${totalCount} ${plural(totalCount, ['предложение', 'предложения', 'предложений'])} · ${brand} · ${city} · с ${YEAR_FROM} · руль ${WHEEL.toLowerCase()}${isCarsPage ? ' · список обновлён' : ''}`
-        })
+        }, 'Счётчик равен totalCount из API, поля показывают выбранные марку, город, год и руль; на /cars заголовок витрины и карточки обновляются без перехода.')
 
         await step('Переход на витрину', async () => {
             await page.locator('#set_filter').click()
@@ -213,7 +213,7 @@ export async function runFilterTest({environment, path: startPath = '/', timeout
                 {timeout},
             )
             return resultPath
-        })
+        }, `Клик по «Найдено» ведёт на /cars/… с yearReleasedFrom=${YEAR_FROM} и wheelType в адресе, заголовок «Автомобили…», карточки есть.`)
     } catch (error) {
         failure = error.message
     } finally {

@@ -74,6 +74,7 @@ export async function runSeoTest({environment, timeout = 30000, onProgress} = {}
     let cardHref = ''
     let brandHref = ''
 
+    const expected = 'На странице заполнены title, meta description, один непустой H1 и один canonical на этот же путь и хост; в заголовках нет null/undefined.'
     const step = async (label, action) => {
         onProgress?.({phase: 'running', done: steps.length, total, current: label})
         const started = Date.now()
@@ -85,10 +86,11 @@ export async function runSeoTest({environment, timeout = 30000, onProgress} = {}
                 detail: warning ? value.detail : String(value),
                 ok: true,
                 warning,
+                expected,
                 durationMs: Date.now() - started,
             })
         } catch (error) {
-            steps.push({label, detail: error.message, ok: false, warning: false, durationMs: Date.now() - started})
+            steps.push({label, detail: error.message, ok: false, warning: false, expected, durationMs: Date.now() - started})
         }
     }
 
@@ -174,6 +176,7 @@ export async function runSeoTest({environment, timeout = 30000, onProgress} = {}
                 detail: error.message,
                 ok: false,
                 warning: false,
+                expected,
                 durationMs: 0,
             })
         }

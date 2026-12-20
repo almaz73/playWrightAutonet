@@ -94,6 +94,7 @@
         .badge.ok { background: #e7f6ec; color: #1e7e40; }
         .badge.fail { background: #fdeaea; color: #b32023; }
         .badge.warn { background: #fff3d6; color: #9a5b00; }
+        .badge[title] { cursor: help; }
         .result { border-top: 1px solid #ececf0; padding: 11px 0; }
         .result:last-child { border-bottom: 0; padding-bottom: 0; }
         .result-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -205,7 +206,7 @@
         <div v-show="!apiDetailsHidden">
             <div v-for="(step, index) in apiResult.steps" :key="index" class="result">
                 <div class="result-row">
-                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
+                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')" :title="badgeTitle(step)">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
                     <span class="result-path">{{ step.label }}</span>
                     <span class="result-url" :class="{'result-url--wrap': !step.ok || step.warning, 'result-url--warn': step.warning}">{{ step.detail }}</span>
                     <span class="result-time">{{ step.durationMs }} мс</span>
@@ -252,7 +253,7 @@
         <div v-show="!cardDetailsHidden">
             <div v-for="(step, index) in cardResult.steps" :key="index" class="result">
                 <div class="result-row">
-                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
+                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')" :title="badgeTitle(step)">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
                     <span class="result-path">{{ step.label }}</span>
                     <span class="result-url" :class="{'result-url--wrap': !step.ok || step.warning, 'result-url--warn': step.warning}">{{ step.detail }}</span>
                     <span class="result-time">{{ step.durationMs }} мс</span>
@@ -299,7 +300,7 @@
         <div v-show="!cityDetailsHidden">
             <div v-for="(step, index) in cityResult.steps" :key="index" class="result">
                 <div class="result-row">
-                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
+                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')" :title="badgeTitle(step)">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
                     <span class="result-path">{{ step.label }}</span>
                     <span class="result-url" :class="{'result-url--wrap': !step.ok || step.warning, 'result-url--warn': step.warning}">{{ step.detail }}</span>
                     <span class="result-time">{{ step.durationMs }} мс</span>
@@ -346,7 +347,7 @@
         <div v-show="!feedsDetailsHidden">
             <div v-for="(step, index) in feedsResult.steps" :key="index" class="result">
                 <div class="result-row">
-                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
+                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')" :title="badgeTitle(step)">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
                     <span class="result-path">{{ step.label }}</span>
                     <span class="result-url" :class="{'result-url--wrap': !step.ok || step.warning, 'result-url--warn': step.warning}">{{ step.detail }}</span>
                     <span class="result-time">{{ step.durationMs }} мс</span>
@@ -392,7 +393,7 @@
         <div v-show="!seoDetailsHidden">
             <div v-for="(step, index) in seoResult.steps" :key="index" class="result">
                 <div class="result-row">
-                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
+                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')" :title="badgeTitle(step)">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
                     <span class="result-path">{{ step.label }}</span>
                     <span class="result-url" :class="{'result-url--wrap': !step.ok || step.warning, 'result-url--warn': step.warning}">{{ step.detail }}</span>
                     <span class="result-time">{{ step.durationMs }} мс</span>
@@ -438,7 +439,7 @@
         <div v-show="!redirectsDetailsHidden">
             <div v-for="(step, index) in redirectsResult.steps" :key="index" class="result">
                 <div class="result-row">
-                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
+                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')" :title="badgeTitle(step)">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
                     <span class="result-path">{{ step.label }}</span>
                     <span class="result-url" :class="{'result-url--wrap': !step.ok || step.warning, 'result-url--warn': step.warning}">{{ step.detail }}</span>
                     <span class="result-time">{{ step.durationMs }} мс</span>
@@ -484,7 +485,7 @@
         <div v-show="!mobileDetailsHidden">
             <div v-for="(step, index) in mobileResult.steps" :key="index" class="result">
                 <div class="result-row">
-                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
+                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')" :title="badgeTitle(step)">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
                     <span class="result-path">{{ step.label }}</span>
                     <span class="result-url" :class="{'result-url--wrap': !step.ok || step.warning, 'result-url--warn': step.warning}">{{ step.detail }}</span>
                     <span class="result-time">{{ step.durationMs }} мс</span>
@@ -530,7 +531,7 @@
         <div v-show="!validationDetailsHidden">
             <div v-for="(step, index) in validationResult.steps" :key="index" class="result">
                 <div class="result-row">
-                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
+                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')" :title="badgeTitle(step)">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
                     <span class="result-path">{{ step.label }}</span>
                     <span class="result-url" :class="{'result-url--wrap': !step.ok || step.warning, 'result-url--warn': step.warning}">{{ step.detail }}</span>
                     <span class="result-time">{{ step.durationMs }} мс</span>
@@ -579,7 +580,7 @@
         <div v-show="!detailsHidden">
             <div v-for="item in result.results" :key="item.path" class="result">
                 <div class="result-row">
-                    <span class="badge" :class="item.ok ? 'ok' : 'fail'">{{ item.ok ? 'OK' : 'Ошибка' }}</span>
+                    <span class="badge" :class="item.ok ? 'ok' : 'fail'" :title="badgeTitle(item)">{{ item.ok ? 'OK' : 'Ошибка' }}</span>
                     <a class="result-path" :href="item.url" :title="item.url" target="_blank" rel="noopener">{{ item.label }}</a>
                     <span class="result-url">{{ item.path }}</span>
                     <span class="result-status">{{ item.status ?? '—' }}</span>
@@ -630,7 +631,7 @@
         <div v-show="!filterDetailsHidden">
             <div v-for="(step, index) in filterResult.steps" :key="index" class="result">
                 <div class="result-row">
-                    <span class="badge" :class="step.ok ? 'ok' : 'fail'">{{ step.ok ? 'OK' : 'Ошибка' }}</span>
+                    <span class="badge" :class="step.ok ? 'ok' : 'fail'" :title="badgeTitle(step)">{{ step.ok ? 'OK' : 'Ошибка' }}</span>
                     <span class="result-path">{{ step.label }}</span>
                     <span class="result-url">{{ step.detail }}</span>
                     <span class="result-time">{{ step.durationMs }} мс</span>
@@ -676,7 +677,7 @@
         <div v-show="!carsFilterDetailsHidden">
             <div v-for="(step, index) in carsFilterResult.steps" :key="index" class="result">
                 <div class="result-row">
-                    <span class="badge" :class="step.ok ? 'ok' : 'fail'">{{ step.ok ? 'OK' : 'Ошибка' }}</span>
+                    <span class="badge" :class="step.ok ? 'ok' : 'fail'" :title="badgeTitle(step)">{{ step.ok ? 'OK' : 'Ошибка' }}</span>
                     <span class="result-path">{{ step.label }}</span>
                     <span class="result-url">{{ step.detail }}</span>
                     <span class="result-time">{{ step.durationMs }} мс</span>
@@ -723,7 +724,7 @@
         <div v-show="!bannersDetailsHidden">
             <div v-for="(step, index) in bannersResult.steps" :key="index" class="result">
                 <div class="result-row">
-                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
+                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')" :title="badgeTitle(step)">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
                     <span class="result-path">{{ step.label }}</span>
                     <span class="result-url" :class="{'result-url--wrap': !step.ok || step.warning, 'result-url--warn': step.warning}">{{ step.detail }}</span>
                     <span class="result-time">{{ step.durationMs }} мс</span>
@@ -769,7 +770,7 @@
         <div v-show="!formsDetailsHidden">
             <div v-for="(step, index) in formsResult.steps" :key="index" class="result">
                 <div class="result-row">
-                    <span class="badge" :class="step.ok ? 'ok' : 'fail'">{{ step.ok ? 'OK' : 'Ошибка' }}</span>
+                    <span class="badge" :class="step.ok ? 'ok' : 'fail'" :title="badgeTitle(step)">{{ step.ok ? 'OK' : 'Ошибка' }}</span>
                     <span class="result-path">{{ step.label }}</span>
                     <span class="result-url" :class="{'result-url--wrap': !step.ok}">{{ step.detail }}</span>
                     <span class="result-time">{{ step.durationMs }} мс</span>
@@ -815,7 +816,7 @@
         <div v-show="!subscriptionDetailsHidden">
             <div v-for="(step, index) in subscriptionResult.steps" :key="index" class="result">
                 <div class="result-row">
-                    <span class="badge" :class="step.ok ? 'ok' : 'fail'">{{ step.ok ? 'OK' : 'Ошибка' }}</span>
+                    <span class="badge" :class="step.ok ? 'ok' : 'fail'" :title="badgeTitle(step)">{{ step.ok ? 'OK' : 'Ошибка' }}</span>
                     <span class="result-path">{{ step.label }}</span>
                     <span class="result-url" :class="{'result-url--wrap': !step.ok}">{{ step.detail }}</span>
                     <span class="result-time">{{ step.durationMs }} мс</span>
@@ -863,7 +864,7 @@
         <div v-show="!linksDetailsHidden">
             <div v-for="(step, index) in linksResult.steps" :key="index" class="result">
                 <div class="result-row">
-                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
+                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')" :title="badgeTitle(step)">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
                     <span class="result-path">{{ step.label }}</span>
                     <span class="result-url" :class="{'result-url--wrap': !step.ok || step.warning, 'result-url--warn': step.warning}">{{ step.detail }}</span>
                     <span class="result-time">{{ step.durationMs }} мс</span>
@@ -910,7 +911,7 @@
         <div v-show="!catalogDetailsHidden">
             <div v-for="(step, index) in catalogResult.steps" :key="index" class="result">
                 <div class="result-row">
-                    <span class="badge" :class="step.ok ? 'ok' : 'fail'">{{ step.ok ? 'OK' : 'Ошибка' }}</span>
+                    <span class="badge" :class="step.ok ? 'ok' : 'fail'" :title="badgeTitle(step)">{{ step.ok ? 'OK' : 'Ошибка' }}</span>
                     <span class="result-path">{{ step.label }}</span>
                     <span class="result-url" :class="{'result-url--wrap': !step.ok}">{{ step.detail }}</span>
                     <span class="result-time">{{ step.durationMs }} мс</span>
@@ -956,7 +957,7 @@
         <div v-show="!jsonldDetailsHidden">
             <div v-for="(step, index) in jsonldResult.steps" :key="index" class="result">
                 <div class="result-row">
-                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
+                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')" :title="badgeTitle(step)">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
                     <span class="result-path">{{ step.label }}</span>
                     <span class="result-url" :class="{'result-url--wrap': !step.ok || step.warning, 'result-url--warn': step.warning}">{{ step.detail }}</span>
                     <span class="result-time">{{ step.durationMs }} мс</span>
@@ -1002,7 +1003,7 @@
         <div v-show="!perfDetailsHidden">
             <div v-for="(step, index) in perfResult.steps" :key="index" class="result">
                 <div class="result-row">
-                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
+                    <span class="badge" :class="step.warning ? 'warn' : (step.ok ? 'ok' : 'fail')" :title="badgeTitle(step)">{{ step.warning ? 'Внимание' : (step.ok ? 'OK' : 'Ошибка') }}</span>
                     <span class="result-path">{{ step.label }}</span>
                     <span class="result-url" :class="{'result-url--wrap': !step.ok || step.warning, 'result-url--warn': step.warning}">{{ step.detail }}</span>
                     <span class="result-time">{{ step.durationMs }} мс</span>

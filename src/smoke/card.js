@@ -59,7 +59,7 @@ export async function runCardTest({environment, timeout = 30000, onProgress} = {
     let carSchema = null
     let carName = ''
 
-    const step = async (label, action) => {
+    const step = async (label, action, expected) => {
         onProgress?.({phase: 'running', done: steps.length, total, current: label})
         const started = Date.now()
         try {
@@ -70,10 +70,11 @@ export async function runCardTest({environment, timeout = 30000, onProgress} = {
                 detail: warning ? value.detail : String(value),
                 ok: true,
                 warning,
+                expected,
                 durationMs: Date.now() - started,
             })
         } catch (error) {
-            steps.push({label, detail: error.message, ok: false, warning: false, durationMs: Date.now() - started})
+            steps.push({label, detail: error.message, ok: false, warning: false, expected, durationMs: Date.now() - started})
             throw error
         }
     }
@@ -98,7 +99,7 @@ export async function runCardTest({environment, timeout = 30000, onProgress} = {
 
             cardPath = cards[Math.floor(Math.random() * cards.length)]
             return `${cards.length} карточек · случайно выбрана ${cardPath}`
-        })
+        }, 'Каталог /cars отвечает 200 и содержит ссылки на карточки вида /cars/<марка>/<модель>/<id>.')
 
         await listContext.close()
 
@@ -120,7 +121,7 @@ export async function runCardTest({environment, timeout = 30000, onProgress} = {
             if (status !== 200) throw new Error(`страница ответила ${status ?? 'без статуса'}`)
             cardUrl = page.url()
             return `${new URL(cardUrl).pathname} · ${status}`
-        })
+        }, 'Карточка выбранного автомобиля открывается с кодом 200.')
 
         await step('H1 и хлебные крошки', async () => {
             // на десктопе H1 скрыт CSS, видимый дубль — div.auto-name в правой колонке
@@ -147,7 +148,7 @@ export async function runCardTest({environment, timeout = 30000, onProgress} = {
                 if (!(await page.locator(selector).count())) throw new Error(`в крошках нет ссылки ${label}`)
             }
             return h1Text
-        })
+        }, 'H1 карточки не пустой и видимый; есть видимые хлебные крошки со ссылками на марку и модель.')
 
         await step('Марка и модель в адресе', async () => {
             carSchema = await readCarSchema(page)
@@ -179,7 +180,7 @@ export async function runCardTest({environment, timeout = 30000, onProgress} = {
                 throw new Error(`крошка модели «${modelText}», ожидали «${carName}»`)
             }
             return `${carName} · ${urlLinkId}`
-        })
+        }, 'Марка и id в адресе совпадают с разметкой, H1 начинается с «марка модель» и содержит год, крошки ведут на марку и модель из адреса.')
 
         await step('Цена, год и пробег', async () => {
             if (!carSchema) throw new Error('нет данных автомобиля для сверки')
@@ -214,7 +215,7 @@ export async function runCardTest({environment, timeout = 30000, onProgress} = {
                 }
             }
             return `${priceText} · ${yearText} · ${mileageText}`
-        })
+        }, 'Цена, год и пробег на странице отображаются и совпадают с разметкой; для нового авто вместо пробега — «Новый».')
 
         await step('Фото галереи', async () => {
             // галерея дорисовывается после запроса карточки: слайды или скрытый блок без фото
@@ -263,7 +264,7 @@ export async function runCardTest({environment, timeout = 30000, onProgress} = {
                 throw new Error(`${stats.broken.length} из ${stats.total} не загрузились: ${shown}${rest}`)
             }
             return `${stats.total} фото · все загрузились`
-        })
+        }, 'В галерее есть настоящие фото (не заглушка), и все они успешно загрузились.')
 
         await step('Кнопки связи и заявки', async () => {
             const missing = await page.evaluate((checks) => checks.filter(({selector}) => {
@@ -278,7 +279,7 @@ export async function runCardTest({environment, timeout = 30000, onProgress} = {
 
             if (missing.length) throw new Error(`не видно: ${missing.join(', ')}`)
             return BUTTONS.map((check) => check.label).join(', ')
-        })
+        }, 'На карточке видны все кнопки связи и заявки: Позвонить, Заказать звонок, Выбрать дату осмотра, Забронировать, Обменять, Оставить заявку.')
 
         await step('JS-ошибки', () => {
             if (pageErrors.length) {
@@ -290,7 +291,7 @@ export async function runCardTest({environment, timeout = 30000, onProgress} = {
                 return {warning: true, detail: consoleErrors.slice(0, 3).join('; ') + rest}
             }
             return 'ошибок нет'
-        })
+        }, 'На карточке нет JS-ошибок (pageerror) и ошибок в консоли браузера.')
     } catch (error) {
         failure = error.message
     } finally {

@@ -230,17 +230,17 @@ export async function runBannerTest({environment, timeout = 30000, onProgress} =
     const stats = {}
     const photos = {}
 
-    const step = async (label, action) => {
+    const step = async (label, action, expected) => {
         onProgress?.({phase: 'running', done: steps.length, total, current: label})
         const started = Date.now()
         try {
             const value = await action()
             const warning = typeof value === 'object' && value !== null && value.warning === true
             const detail = warning ? value.detail : String(value)
-            steps.push({label, detail, ok: true, warning, durationMs: Date.now() - started})
+            steps.push({label, detail, ok: true, warning, expected, durationMs: Date.now() - started})
             return detail
         } catch (error) {
-            steps.push({label, detail: error.message, ok: false, warning: false, durationMs: Date.now() - started})
+            steps.push({label, detail: error.message, ok: false, warning: false, expected, durationMs: Date.now() - started})
             throw error
         }
     }
@@ -257,26 +257,31 @@ export async function runBannerTest({environment, timeout = 30000, onProgress} =
                 const status = response?.status() ?? null
                 if (status !== 200) throw new Error(`страница ответила ${status ?? 'без статуса'}`)
                 return `${target.path} · ${status}`
-            })
+            }, 'Страница отвечает 200.')
 
             await step(`Карусель на ${target.where}`, async () => {
                 const detail = await waitForCarousel(page, target, timeout)
                 stats[target.key] = {carousel: detail}
                 return detail
-            })
+            }, 'Карусель инициализирована Swiper, в ней есть слайды, и у каждого слайда есть ссылка на акцию /promo/.')
 
-            await step(`Карусель на ${target.where} на своём месте`, () => checkPlacement(page, target, timeout))
+            await step(`Карусель на ${target.where} на своём месте`, () => checkPlacement(page, target, timeout),
+                target.key === 'main'
+                    ? 'Карусель внутри контейнера #main_swiper, не перекрывает хедер, не выходит за экран и находится выше фильтра.'
+                    : 'Карусель внутри контейнера swiper_buy и области с карточками авто, не выходит за экран.')
+
             await step(`Фото на ${target.where} загружаются`, async () => {
                 const {detail, images} = await waitForImages(page, target, timeout)
                 photos[target.key] = images
                 stats[target.key] = {...stats[target.key], photos: detail}
                 return detail
-            })
+            }, 'Фото текущего слайда отрисованы, и каждый адрес отвечает 200 с типом image/*.')
+
             await step(`Размеры фото на ${target.where}`, () => {
                 const check = checkImageSizes(photos[target.key] || [])
                 stats[target.key] = {...stats[target.key], sizes: typeof check === 'string' ? check : check.detail}
                 return check
-            })
+            }, 'Размеры баннеров соответствуют суффиксам: _h_b 1200×410, _h_l 585×200, _v_l 278×402, _v_b 500×723, _h_m 1201×501.')
         }
     } catch (error) {
         failure = error.message

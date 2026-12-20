@@ -142,14 +142,14 @@ export async function runFormsTest({environment, timeout = 30000, onProgress} = 
     let promoPath = ''
     const stats = {pages: 0, inline: 0, panels: 0}
 
-    const step = async (label, action) => {
+    const step = async (label, action, expected) => {
         onProgress?.({phase: 'running', done: steps.length, total, current: label})
         const started = Date.now()
         try {
             const detail = await action()
-            steps.push({label, detail: String(detail), ok: true, durationMs: Date.now() - started})
+            steps.push({label, detail: String(detail), ok: true, expected, durationMs: Date.now() - started})
         } catch (error) {
-            steps.push({label, detail: error.message, ok: false, durationMs: Date.now() - started})
+            steps.push({label, detail: error.message, ok: false, expected, durationMs: Date.now() - started})
         }
     }
 
@@ -211,7 +211,7 @@ export async function runFormsTest({environment, timeout = 30000, onProgress} = 
             stats.panels += result.panels
             if (result.problems.length) throw new Error(`${formsDetail(result)}; ${result.problems.join('; ')}`)
             return `${status} · ${formsDetail(result)}`
-        })
+        }, 'Главная отвечает 200; все формы с согласием (инлайн и выезжающие панели) открываются, заголовок панели соответствует кнопке, чекбокс согласия включается и выключается.')
 
         for (const path of pages) {
             await step(path, async () => {
@@ -233,18 +233,18 @@ export async function runFormsTest({environment, timeout = 30000, onProgress} = 
                 stats.panels += result.panels
                 if (result.problems.length) throw new Error(`${formsDetail(result)}; ${result.problems.join('; ')}`)
                 return `${status} · ${formsDetail(result)}`
-            })
+            }, 'Страница отвечает 200; все формы с согласием на ней открываются, заголовок панели соответствует кнопке, чекбокс согласия включается и выключается.')
         }
 
         await step('Карточка автомобиля', async () => {
             if (!carPath) throw new Error('не нашли ссылку на карточку автомобиля')
             return runPageStep(page, carPath)
-        })
+        }, 'Карточка автомобиля (200) содержит работающие формы с согласием: панели открываются, чекбокс согласия переключается.')
 
         await step('Страница акции', async () => {
             if (!promoPath) throw new Error('не нашли ссылку на акцию')
             return runPageStep(page, promoPath)
-        })
+        }, 'Страница акции (200) содержит работающие формы с согласием: панели открываются, чекбокс согласия переключается.')
     } catch (error) {
         failure = error.message
     } finally {

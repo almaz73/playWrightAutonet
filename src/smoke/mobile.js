@@ -13,6 +13,17 @@ const LABELS = [
     '/cars: фильтр доступен',
     '/cars: нет горизонтальной прокрутки',
 ]
+const EXPECTED = [
+    'Главная отвечает 200 и открывается в мобильном viewport 375×812.',
+    'Кнопка-бургер видна в пределах экрана; меню открывается на всю ширину минимум с 5 видимыми ссылками и закрывается повторным кликом.',
+    'Карточки каталога видны; первая вписывается в ширину экрана, кликабельна и ведёт на /cars/.',
+    'Блок фильтра и кнопка «Найдено» вписываются в экран, кнопка кликабельна, видны минимум 2 поля, счётчик найденных авто заполнен.',
+    'Горизонтальной прокрутки нет: scrollWidth и body.scrollWidth не больше clientWidth.',
+    '/cars отвечает 200 и открывается в мобильном viewport 375×812.',
+    'Карточки каталога видны; первая вписывается в ширину экрана, кликабельна и ведёт на /cars/.',
+    'Блок фильтра и кнопка «Найдено» вписываются в экран, кнопка кликабельна, видны минимум 2 поля, счётчик найденных авто заполнен.',
+    'Горизонтальной прокрутки нет: scrollWidth и body.scrollWidth не больше clientWidth.',
+]
 
 // мобильный viewport 375×812: меню открывается, карточки и фильтр доступны,
 // горизонтальной прокрутки нет (scrollWidth <= clientWidth) на главной и /cars
@@ -25,7 +36,7 @@ export async function runMobileTest({environment, timeout = 30000, onProgress} =
     const total = LABELS.length
     const steps = []
 
-    const step = async (label, action) => {
+    const step = async (label, action, expected) => {
         onProgress?.({phase: 'running', done: steps.length, total, current: label})
         const started = Date.now()
         try {
@@ -36,10 +47,11 @@ export async function runMobileTest({environment, timeout = 30000, onProgress} =
                 detail: warning ? value.detail : String(value),
                 ok: true,
                 warning,
+                expected,
                 durationMs: Date.now() - started,
             })
         } catch (error) {
-            steps.push({label, detail: error.message, ok: false, warning: false, durationMs: Date.now() - started})
+            steps.push({label, detail: error.message, ok: false, warning: false, expected, durationMs: Date.now() - started})
         }
     }
 
@@ -275,15 +287,15 @@ export async function runMobileTest({environment, timeout = 30000, onProgress} =
             return `ширина ${info.sw} из ${info.vw}`
         }
 
-        await step(LABELS[0], () => openPage('/'))
-        await step(LABELS[1], menuCheck)
-        await step(LABELS[2], cardsCheck)
-        await step(LABELS[3], filterCheck)
-        await step(LABELS[4], scrollCheck)
-        await step(LABELS[5], () => openPage('/cars'))
-        await step(LABELS[6], cardsCheck)
-        await step(LABELS[7], filterCheck)
-        await step(LABELS[8], scrollCheck)
+        await step(LABELS[0], () => openPage('/'), EXPECTED[0])
+        await step(LABELS[1], menuCheck, EXPECTED[1])
+        await step(LABELS[2], cardsCheck, EXPECTED[2])
+        await step(LABELS[3], filterCheck, EXPECTED[3])
+        await step(LABELS[4], scrollCheck, EXPECTED[4])
+        await step(LABELS[5], () => openPage('/cars'), EXPECTED[5])
+        await step(LABELS[6], cardsCheck, EXPECTED[6])
+        await step(LABELS[7], filterCheck, EXPECTED[7])
+        await step(LABELS[8], scrollCheck, EXPECTED[8])
     } catch (error) {
         // сбой браузера вне шага: фиксируем его, чтобы отчёт не остался пустым
         const last = steps[steps.length - 1]
@@ -293,6 +305,7 @@ export async function runMobileTest({environment, timeout = 30000, onProgress} =
                 detail: error.message,
                 ok: false,
                 warning: false,
+                expected: EXPECTED[steps.length] || '',
                 durationMs: 0,
             })
         }

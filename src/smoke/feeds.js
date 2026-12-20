@@ -180,7 +180,7 @@ export async function runFeedsTest({environment, timeout = 60000, onProgress} = 
     let withPhoto = 0
     let sampled = 0
 
-    const step = async (label, action) => {
+    const step = async (label, action, expected) => {
         onProgress?.({phase: 'running', done: steps.length, total, current: label})
         const started = Date.now()
         try {
@@ -191,10 +191,11 @@ export async function runFeedsTest({environment, timeout = 60000, onProgress} = 
                 detail: warning ? value.detail : String(value),
                 ok: true,
                 warning,
+                expected,
                 durationMs: Date.now() - started,
             })
         } catch (error) {
-            steps.push({label, detail: error.message, ok: false, warning: false, durationMs: Date.now() - started})
+            steps.push({label, detail: error.message, ok: false, warning: false, expected, durationMs: Date.now() - started})
             throw error
         }
     }
@@ -215,7 +216,7 @@ export async function runFeedsTest({environment, timeout = 60000, onProgress} = 
             const detail = `200 · ${sitemapUrls.length} URL · XML валиден`
             if (!/xml/i.test(type)) return {warning: true, detail: `MIME «${type || 'не указан'}» · ${detail}`}
             return detail
-        })
+        }, 'Sitemap отвечает 200 с Content-Type XML, документ валиден и содержит корневой <urlset> с адресами <loc>.')
 
         await step('/yml.xml: 200 и XML', async () => {
             const {response, body} = await getText(`${baseUrl}${YML_PATH}`, timeout)
@@ -248,7 +249,7 @@ export async function runFeedsTest({environment, timeout = 60000, onProgress} = 
             const detail = `200 · ${offers} offer · XML валиден${dateText ? ` · от ${dateText}` : ''}`
             if (notes.length) return {warning: true, detail: `${detail} · ${notes.join(' · ')}`}
             return detail
-        })
+        }, 'YML отвечает 200 с Content-Type XML, документ валиден с <yml_catalog><shop> и <offer>, дата генерации не старше 24 часов.')
 
         await step('Адреса без ///', async () => {
             if (!sitemapUrls.length && !ymlAddresses.length) throw new Error('нет адресов для проверки')
@@ -290,7 +291,7 @@ export async function runFeedsTest({environment, timeout = 60000, onProgress} = 
                 return {warning: true, detail: `${detail} · чужой хост у ${foreign.length}: ${shortPath(foreign[0])}`}
             }
             return detail
-        })
+        }, 'Все адреса в sitemap и YML абсолютные, без «///» и двойных слэшей в пути, на проверяемом хосте.')
 
         await step(`${SAMPLE_SIZE} случайных URL`, async () => {
             if (!sitemapUrls.length) throw new Error('нет адресов из sitemap')
@@ -317,7 +318,7 @@ export async function runFeedsTest({environment, timeout = 60000, onProgress} = 
                 return {warning: true, detail: `${detail} · редиректов: ${redirected.length} (${example})`}
             }
             return detail
-        })
+        }, `${SAMPLE_SIZE} случайных URL из sitemap отвечают 200 напрямую, без редиректов.`)
 
         await step('Offer ≈ каталог', async () => {
             if (!offers) throw new Error('нет данных: YML не получен')
@@ -348,7 +349,7 @@ export async function runFeedsTest({environment, timeout = 60000, onProgress} = 
                 return {warning: true, detail: `${detail} · расхождение ${pct.toFixed(1)}%, фид мог не обновиться`}
             }
             throw new Error(`${detail} · расхождение ${pct.toFixed(1)}% — фид не соответствует каталогу`)
-        })
+        }, 'Число <offer> в YML соответствует каталогу: расхождение с числом авто с фото или totalCount до 2%, до 10% — предупреждение.')
     } catch {
         // шаг уже записал ошибку; 아래 собираем итог
     }

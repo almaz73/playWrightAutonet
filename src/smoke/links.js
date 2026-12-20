@@ -146,7 +146,7 @@ export async function runLinksTest({environment, timeout = 30000, onProgress} = 
     let cardPath = ''
     let failure = null
 
-    const step = async (label, action) => {
+    const step = async (label, action, expected) => {
         onProgress?.({phase: 'running', done: steps.length, total, current: label})
         const started = Date.now()
         try {
@@ -157,11 +157,12 @@ export async function runLinksTest({environment, timeout = 30000, onProgress} = 
                 detail: warning ? value.detail : String(value),
                 ok: true,
                 warning,
+                expected,
                 durationMs: Date.now() - started,
             })
             return value
         } catch (error) {
-            steps.push({label, detail: error.message, ok: false, warning: false, durationMs: Date.now() - started})
+            steps.push({label, detail: error.message, ok: false, warning: false, expected, durationMs: Date.now() - started})
             return null
         }
     }
@@ -190,7 +191,7 @@ export async function runLinksTest({environment, timeout = 30000, onProgress} = 
         await step('Главная: ссылки и фото', async () => {
             const info = await visit('/', 'Главная')
             return `ссылок ${info.links} · фото ${info.images} · все загрузились`
-        })
+        }, 'Главная отвечает 200, все видимые изображения загрузились, внутренние ссылки собраны.')
 
         await step('/cars: ссылки и фото', async () => {
             const info = await visit('/cars', '/cars')
@@ -205,13 +206,13 @@ export async function runLinksTest({environment, timeout = 30000, onProgress} = 
                 // карточку не нашли — шаг карточки сообщит об этом
             }
             return `ссылок ${info.links} · фото ${info.images} · все загрузились${cardPath ? ` · карточка ${cardPath}` : ''}`
-        })
+        }, '/cars отвечает 200, все видимые изображения загрузились, ссылки на карточки найдены.')
 
         await step('Карточка: ссылки и фото', async () => {
             if (!cardPath) throw new Error('в каталоге не нашли ссылок на карточки')
             const info = await visit(cardPath, 'Карточка')
             return `${new URL(page.url()).pathname} · ссылок ${info.links} · фото ${info.images} · все загрузились`
-        })
+        }, 'Карточка отвечает 200, все видимые изображения на ней загрузились.')
 
         await step('Внутренние ссылки', async () => {
             if (!links.length) throw new Error('на страницах не найдено внутренних ссылок')
@@ -242,7 +243,7 @@ export async function runLinksTest({environment, timeout = 30000, onProgress} = 
                 return {warning: true, detail: `${detail} · редиректов ${redirected.length} (${example})`}
             }
             return detail
-        })
+        }, 'Все собранные внутренние ссылки со страниц отвечают кодом 200–299 напрямую, без редиректов.')
     } catch (error) {
         failure = error.message
     } finally {
