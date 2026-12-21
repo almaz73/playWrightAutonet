@@ -30,7 +30,29 @@
             border-radius: 8px;
             box-shadow: none;
         }
-        .card.test h2 { font-size: 17px; }
+        .card.test h2 { font-size: 17px; margin: 0; }
+        .test-block {
+            margin-top: 18px;
+            background: #fff;
+            border-radius: 10px;
+            box-shadow: 0 1px 6px rgba(137, 138, 154, .25);
+            overflow: hidden;
+        }
+        .test-block > .card {
+            margin-top: 0;
+            border-radius: 0;
+            box-shadow: none;
+        }
+        .test-block > .card.test {
+            border: 0;
+            border-left: 4px solid #e22427;
+            border-bottom: 1px solid #e7e7ee;
+            border-radius: 0;
+        }
+        .test-block > .card.test:last-child { border-bottom: 0; }
+        .test-block > .error-box { margin: 0; border-radius: 0; }
+        .test-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+        .test-head .test-hide { flex: 0 0 auto; padding: 3px 12px; font-size: 12px; font-weight: 500; }
         .row { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; justify-content: space-between; }
         .group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
         .group-title { width: 100%; margin-bottom: 2px; font-size: 12px; font-weight: 600; color: #8a8a95; text-transform: uppercase; letter-spacing: .04em; }
@@ -46,10 +68,15 @@
             border: 1px solid #dcdce2;
         }
         button.btn-secondary:hover:not(:disabled) { border-color: #b9b9c3; color: #222; }
+        button.btn-secondary--warn.btn-secondary--active { border-color: #9a5b00; color: #9a5b00; background: #fff3d6; }
+        button.btn-secondary--fail.btn-secondary--active { border-color: #b32023; color: #b32023; background: #fdeaea; }
         .tests-grid { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 18px; }
         label.check { display: flex; align-items: center; gap: 7px; min-width: 0; cursor: pointer; user-select: none; }
         label.check input { flex: 0 0 auto; accent-color: #e22427; }
         label.check span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        label.check.check--green span { color: #1e7e40; font-weight: 600; }
+        label.check.check--warn span { color: #9a5b00; font-weight: 600; }
+        label.check.check--fail span { color: #b32023; font-weight: 600; }
         @media (max-width: 640px) { .tests-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
         label.option {
             display: inline-flex;
@@ -145,10 +172,12 @@
                 <div class="group-actions">
                     <button type="button" class="btn-secondary" :disabled="busy || allTestsSelected" @click="selectAllTests">Включить все</button>
                     <button type="button" class="btn-secondary" :disabled="busy || noTestsSelected" @click="clearAllTests">Выключить все</button>
+                    <button type="button" class="btn-secondary btn-secondary--warn" :class="{'btn-secondary--active': resultView === 'warn'}" :disabled="!canShowWarn" title="Показать только карточки тестов с предупреждениями; повторный клик вернёт все" @click="toggleResultView('warn')">Оставить оранжевые</button>
+                    <button type="button" class="btn-secondary btn-secondary--fail" :class="{'btn-secondary--active': resultView === 'fail'}" :disabled="!canShowFail" title="Показать только карточки упавших тестов; повторный клик вернёт все" @click="toggleResultView('fail')">Оставить красные</button>
                 </div>
             </div>
             <div class="tests-grid">
-                <label v-for="test in testDefs" :key="test.key" class="check" :title="test.label">
+                <label v-for="test in testDefs" :key="test.key" class="check" :class="{'check--green': testStatus[test.key] === 'ok', 'check--warn': testStatus[test.key] === 'warn', 'check--fail': testStatus[test.key] === 'fail'}" :title="test.label">
                     <input type="checkbox" v-model="selectedTests[test.key]" :disabled="busy">
                     <span>{{ test.label }}</span>
                 </label>
@@ -169,9 +198,12 @@
         </div>
     </div>
 
-    <template v-if="selectedTests.api">
+    <div v-if="selectedTests.api" class="test-block">
     <div class="card test">
-        <h2>Проверка API и данных каталога</h2>
+        <div class="test-head">
+            <h2>Проверка API и данных каталога</h2>
+            <button type="button" class="btn-secondary test-hide" :disabled="busy" @click="hideTest('api')" title="Скрыть блок теста; вернуть можно галочкой в «Запуск всех тестов»">Скрыть блок</button>
+        </div>
         <div class="muted">Проверяются /api/getList, /api/getListCount, /api/getCarCount, /api/getLatestCarArrivials и фильтрованная выдача: ответ 200, валидный JSON, совпадение счётчиков, у карточек есть марка, модель, ссылка, цена и фото. Год и пробег вне диапазона выводятся предупреждением.</div>
         <div class="row" style="margin-top: 16px">
             <span class="muted" v-if="currentBase">{{ currentBase }}</span>
@@ -189,7 +221,7 @@
         <span class="muted" v-if="apiProgress.current">{{ apiProgress.current }}</span>
     </div>
 
-    <div v-if="apiResult" class="card">
+    <div v-if="showResult('api', apiResult)" class="card">
         <div class="summary">
             <span class="badge" :class="apiResult.ok ? 'ok' : 'fail'">
                 {{ apiResult.ok ? 'API и данные в порядке' : 'Есть проблемы' }}
@@ -214,11 +246,14 @@
             </div>
         </div>
     </div>
-    </template>
+    </div>
 
-    <template v-if="selectedTests.card">
+    <div v-if="selectedTests.card" class="test-block">
     <div class="card test">
-        <h2>Проверка карточки автомобиля</h2>
+        <div class="test-head">
+            <h2>Проверка карточки автомобиля</h2>
+            <button type="button" class="btn-secondary test-hide" :disabled="busy" @click="hideTest('card')" title="Скрыть блок теста; вернуть можно галочкой в «Запуск всех тестов»">Скрыть блок</button>
+        </div>
         <div class="muted">Playwright открывает /cars, выбирает случайную карточку и проверяет: ответ 200, H1 и хлебные крошки, марка/модель и ссылка совпадают с адресом и разметкой, цена/год/пробег на месте, все фото галереи реально загружаются, видны кнопки «Позвонить» и заявок, нет JS-ошибок.</div>
         <div class="row" style="margin-top: 16px">
             <span class="muted" v-if="currentBase">{{ currentBase }}</span>
@@ -236,7 +271,7 @@
         <span class="muted" v-if="cardProgress.current">{{ cardProgress.current }}</span>
     </div>
 
-    <div v-if="cardResult" class="card">
+    <div v-if="showResult('card', cardResult)" class="card">
         <div class="summary">
             <span class="badge" :class="cardResult.ok ? 'ok' : 'fail'">
                 {{ cardResult.ok ? 'Карточка работает' : 'Есть проблемы' }}
@@ -261,11 +296,14 @@
             </div>
         </div>
     </div>
-    </template>
+    </div>
 
-    <template v-if="selectedTests.city">
+    <div v-if="selectedTests.city" class="test-block">
     <div class="card test">
-        <h2>Проверка переключения города</h2>
+        <div class="test-head">
+            <h2>Проверка переключения города</h2>
+            <button type="button" class="btn-secondary test-hide" :disabled="busy" @click="hideTest('city')" title="Скрыть блок теста; вернуть можно галочкой в «Запуск всех тестов»">Скрыть блок</button>
+        </div>
         <div class="muted">Playwright меняет город в шапке на главной и проверяет: витрина и счётчик пересчитались по городу, выбор сохранился после перехода на /cars и перезагрузки, в подвале показываются адреса салонов выбранного города.</div>
         <div class="row" style="margin-top: 16px">
             <span class="muted" v-if="currentBase">{{ currentBase }}</span>
@@ -283,7 +321,7 @@
         <span class="muted" v-if="cityProgress.current">{{ cityProgress.current }}</span>
     </div>
 
-    <div v-if="cityResult" class="card">
+    <div v-if="showResult('city', cityResult)" class="card">
         <div class="summary">
             <span class="badge" :class="cityResult.ok ? 'ok' : 'fail'">
                 {{ cityResult.ok ? 'Город переключается' : 'Есть проблемы' }}
@@ -308,11 +346,14 @@
             </div>
         </div>
     </div>
-    </template>
+    </div>
 
-    <template v-if="selectedTests.feeds">
+    <div v-if="selectedTests.feeds" class="test-block">
     <div class="card test">
-        <h2>Проверка Sitemap и YML-фида</h2>
+        <div class="test-head">
+            <h2>Проверка Sitemap и YML-фида</h2>
+            <button type="button" class="btn-secondary test-hide" :disabled="busy" @click="hideTest('feeds')" title="Скрыть блок теста; вернуть можно галочкой в «Запуск всех тестов»">Скрыть блок</button>
+        </div>
         <div class="muted">sitemap.xml и yml.xml должны отдаваться с кодом 200 и быть валидным XML, без ///-адресов; 15 случайных URL из карты сайта должны отвечать 200, а число offer в YML — сходиться с каталогом.</div>
         <div class="row" style="margin-top: 16px">
             <span class="muted" v-if="currentBase">{{ currentBase }}</span>
@@ -330,7 +371,7 @@
         <span class="muted" v-if="feedsProgress.current">{{ feedsProgress.current }}</span>
     </div>
 
-    <div v-if="feedsResult" class="card">
+    <div v-if="showResult('feeds', feedsResult)" class="card">
         <div class="summary">
             <span class="badge" :class="feedsResult.ok ? 'ok' : 'fail'">
                 {{ feedsResult.ok ? 'Фиды в порядке' : 'Есть проблемы' }}
@@ -355,11 +396,14 @@
             </div>
         </div>
     </div>
-    </template>
+    </div>
 
-    <template v-if="selectedTests.seo">
+    <div v-if="selectedTests.seo" class="test-block">
     <div class="card test">
-        <h2>Проверка SEO-минимума</h2>
+        <div class="test-head">
+            <h2>Проверка SEO-минимума</h2>
+            <button type="button" class="btn-secondary test-hide" :disabled="busy" @click="hideTest('seo')" title="Скрыть блок теста; вернуть можно галочкой в «Запуск всех тестов»">Скрыть блок</button>
+        </div>
         <div class="muted">На главной, /cars, бренд-странице и карточке проверяются: непустые title, description и canonical, ровно один непустой H1, отсутствие null/undefined в заголовках. Canonical, ведущий на другой адрес, — предупреждение.</div>
         <div class="row" style="margin-top: 16px">
             <span class="muted" v-if="currentBase">{{ currentBase }}</span>
@@ -377,7 +421,7 @@
         <span class="muted" v-if="seoProgress.current">{{ seoProgress.current }}</span>
     </div>
 
-    <div v-if="seoResult" class="card">
+    <div v-if="showResult('seo', seoResult)" class="card">
         <div class="summary">
             <span class="badge" :class="seoResult.ok ? 'ok' : 'fail'">
                 {{ seoResult.ok ? 'SEO в порядке' : 'Есть проблемы' }}
@@ -401,11 +445,14 @@
             </div>
         </div>
     </div>
-    </template>
+    </div>
 
-    <template v-if="selectedTests.redirects">
+    <div v-if="selectedTests.redirects" class="test-block">
     <div class="card test">
-        <h2>Проверка 404 и редиректов</h2>
+        <div class="test-head">
+            <h2>Проверка 404 и редиректов</h2>
+            <button type="button" class="btn-secondary test-hide" :disabled="busy" @click="hideTest('redirects')" title="Скрыть блок теста; вернуть можно галочкой в «Запуск всех тестов»">Скрыть блок</button>
+        </div>
         <div class="muted">Несуществующий путь должен отдавать 404-страницу (не 500 и не 200), http-версия — 301 на https, а старые адреса — 301 на актуальный адрес, который открывается 200. Проверяются: дубль /index.html, рекламная метка yclid и кириллическая «с» в слаге.</div>
         <div class="row" style="margin-top: 16px">
             <span class="muted" v-if="currentBase">{{ currentBase }}</span>
@@ -423,7 +470,7 @@
         <span class="muted" v-if="redirectsProgress.current">{{ redirectsProgress.current }}</span>
     </div>
 
-    <div v-if="redirectsResult" class="card">
+    <div v-if="showResult('redirects', redirectsResult)" class="card">
         <div class="summary">
             <span class="badge" :class="redirectsResult.ok ? 'ok' : 'fail'">
                 {{ redirectsResult.ok ? 'Редиректы в порядке' : 'Есть проблемы' }}
@@ -447,11 +494,14 @@
             </div>
         </div>
     </div>
-    </template>
+    </div>
 
-    <template v-if="selectedTests.mobile">
+    <div v-if="selectedTests.mobile" class="test-block">
     <div class="card test">
-        <h2>Проверка мобильного вида</h2>
+        <div class="test-head">
+            <h2>Проверка мобильного вида</h2>
+            <button type="button" class="btn-secondary test-hide" :disabled="busy" @click="hideTest('mobile')" title="Скрыть блок теста; вернуть можно галочкой в «Запуск всех тестов»">Скрыть блок</button>
+        </div>
         <div class="muted">В viewport 375×812 на главной и /cars проверяются: бургер-меню открывается и закрывается, карточки видны и кликабельны, фильтр виден и кнопка «Найдено» доступна, нет горизонтальной прокрутки (scrollWidth ≤ clientWidth).</div>
         <div class="row" style="margin-top: 16px">
             <span class="muted" v-if="currentBase">{{ currentBase }}</span>
@@ -469,7 +519,7 @@
         <span class="muted" v-if="mobileProgress.current">{{ mobileProgress.current }}</span>
     </div>
 
-    <div v-if="mobileResult" class="card">
+    <div v-if="showResult('mobile', mobileResult)" class="card">
         <div class="summary">
             <span class="badge" :class="mobileResult.ok ? 'ok' : 'fail'">
                 {{ mobileResult.ok ? 'Мобильный вид в порядке' : 'Есть проблемы' }}
@@ -493,11 +543,14 @@
             </div>
         </div>
     </div>
-    </template>
+    </div>
 
-    <template v-if="selectedTests.validation">
+    <div v-if="selectedTests.validation" class="test-block">
     <div class="card test">
-        <h2>Проверка валидации форм</h2>
+        <div class="test-head">
+            <h2>Проверка валидации форм</h2>
+            <button type="button" class="btn-secondary test-hide" :disabled="busy" @click="hideTest('validation')" title="Скрыть блок теста; вернуть можно галочкой в «Запуск всех тестов»">Скрыть блок</button>
+        </div>
         <div class="muted">Форма обратного звонка без реальной отправки: пустой submit подсвечивает поля и показывает ошибку, без согласия отправка блокируется, маска телефона работает. Запросы POST /api/postEmail перехватываются и не доходят до сервера.</div>
         <div class="row" style="margin-top: 16px">
             <span class="muted" v-if="currentBase">{{ currentBase }}</span>
@@ -515,7 +568,7 @@
         <span class="muted" v-if="validationProgress.current">{{ validationProgress.current }}</span>
     </div>
 
-    <div v-if="validationResult" class="card">
+    <div v-if="showResult('validation', validationResult)" class="card">
         <div class="summary">
             <span class="badge" :class="validationResult.ok ? 'ok' : 'fail'">
                 {{ validationResult.ok ? 'Форма валидируется' : 'Есть проблемы' }}
@@ -539,11 +592,14 @@
             </div>
         </div>
     </div>
-    </template>
+    </div>
 
-    <template v-if="selectedTests.availability">
+    <div v-if="selectedTests.availability" class="test-block">
     <div class="card test">
-        <h2>Проверка доступности страниц</h2>
+        <div class="test-head">
+            <h2>Проверка доступности страниц</h2>
+            <button type="button" class="btn-secondary test-hide" :disabled="busy" @click="hideTest('availability')" title="Скрыть блок теста; вернуть можно галочкой в «Запуск всех тестов»">Скрыть блок</button>
+        </div>
         <div class="muted">Playwright открывает главную, собирает внутренние ссылки из панели .main-nav menu и проверяет, что страницы отвечают 200 без ошибок JS. Внешние ссылки не проверяются.</div>
 
         <div class="row" style="margin-top: 16px">
@@ -562,7 +618,7 @@
         <span class="muted" v-if="progress.current">{{ progress.current }}</span>
     </div>
 
-    <div v-if="result" class="card">
+    <div v-if="showResult('availability', result)" class="card">
         <div class="summary">
             <span class="badge" :class="result.ok ? 'ok' : 'fail'">
                 {{ result.ok ? 'Все страницы доступны' : 'Есть проблемы' }}
@@ -593,11 +649,14 @@
             </div>
         </div>
     </div>
-    </template>
+    </div>
 
-    <template v-if="selectedTests.filter">
+    <div v-if="selectedTests.filter" class="test-block">
     <div class="card test">
-        <h2>Проверка работы фильтра на главной странице</h2>
+        <div class="test-head">
+            <h2>Проверка работы фильтра на главной странице</h2>
+            <button type="button" class="btn-secondary test-hide" :disabled="busy" @click="hideTest('filter')" title="Скрыть блок теста; вернуть можно галочкой в «Запуск всех тестов»">Скрыть блок</button>
+        </div>
         <div class="muted">Playwright раскрывает расширенный фильтр на главной, выбирает марку, город, год от 2015 и руль, проверяет обновление счётчика найденных авто и переход на отфильтрованную витрину.</div>
         <div class="row" style="margin-top: 16px">
             <span class="muted" v-if="currentBase">{{ currentBase }}</span>
@@ -615,7 +674,7 @@
         <span class="muted" v-if="filterProgress.current">{{ filterProgress.current }}</span>
     </div>
 
-    <div v-if="filterResult" class="card">
+    <div v-if="showResult('filter', filterResult)" class="card">
         <div class="summary">
             <span class="badge" :class="filterResult.ok ? 'ok' : 'fail'">
                 {{ filterResult.ok ? 'Фильтр работает' : 'Есть проблемы' }}
@@ -639,11 +698,14 @@
             </div>
         </div>
     </div>
-    </template>
+    </div>
 
-    <template v-if="selectedTests.carsFilter">
+    <div v-if="selectedTests.carsFilter" class="test-block">
     <div class="card test">
-        <h2>Проверка работы фильтра на странице /cars</h2>
+        <div class="test-head">
+            <h2>Проверка работы фильтра на странице /cars</h2>
+            <button type="button" class="btn-secondary test-hide" :disabled="busy" @click="hideTest('carsFilter')" title="Скрыть блок теста; вернуть можно галочкой в «Запуск всех тестов»">Скрыть блок</button>
+        </div>
         <div class="muted">Playwright открывает каталог /cars, раскрывает расширенный фильтр, выбирает марку, город, год от 2015 и руль, проверяет обновление счётчика и витрины без перезагрузки и переход на отфильтрованный адрес.</div>
         <div class="row" style="margin-top: 16px">
             <span class="muted" v-if="currentBase">{{ currentBase }}</span>
@@ -661,7 +723,7 @@
         <span class="muted" v-if="carsFilterProgress.current">{{ carsFilterProgress.current }}</span>
     </div>
 
-    <div v-if="carsFilterResult" class="card">
+    <div v-if="showResult('carsFilter', carsFilterResult)" class="card">
         <div class="summary">
             <span class="badge" :class="carsFilterResult.ok ? 'ok' : 'fail'">
                 {{ carsFilterResult.ok ? 'Фильтр работает' : 'Есть проблемы' }}
@@ -685,11 +747,14 @@
             </div>
         </div>
     </div>
-    </template>
+    </div>
 
-    <template v-if="selectedTests.banners">
+    <div v-if="selectedTests.banners" class="test-block">
     <div class="card test">
-        <h2>Проверка карусели баннеров</h2>
+        <div class="test-head">
+            <h2>Проверка карусели баннеров</h2>
+            <button type="button" class="btn-secondary test-hide" :disabled="busy" @click="hideTest('banners')" title="Скрыть блок теста; вернуть можно галочкой в «Запуск всех тестов»">Скрыть блок</button>
+        </div>
         <div class="muted">Playwright открывает главную и /cars, проверяет, что карусель баннеров на своём месте, слайды со ссылками на акции, все фотографии отдаются сервером и их размеры соответствуют типу: _h_b — 1200×410, _h_l — 585×200, _v_l — 278×402, _v_b — 500×723, _h_m — 1201×501. Несоответствие размеров выводится предупреждением и не считается ошибкой.</div>
         <div class="row" style="margin-top: 16px">
             <span class="muted" v-if="currentBase">{{ currentBase }}</span>
@@ -707,7 +772,7 @@
         <span class="muted" v-if="bannersProgress.current">{{ bannersProgress.current }}</span>
     </div>
 
-    <div v-if="bannersResult" class="card">
+    <div v-if="showResult('banners', bannersResult)" class="card">
         <div class="summary">
             <span class="badge" :class="bannersResult.ok ? 'ok' : 'fail'">
                 {{ bannersResult.ok ? 'Карусель работает' : 'Есть проблемы' }}
@@ -732,11 +797,14 @@
             </div>
         </div>
     </div>
-    </template>
+    </div>
 
-    <template v-if="selectedTests.forms">
+    <div v-if="selectedTests.forms" class="test-block">
     <div class="card test">
-        <h2>Проверка наличия всех заявок</h2>
+        <div class="test-head">
+            <h2>Проверка наличия всех заявок</h2>
+            <button type="button" class="btn-secondary test-hide" :disabled="busy" @click="hideTest('forms')" title="Скрыть блок теста; вернуть можно галочкой в «Запуск всех тестов»">Скрыть блок</button>
+        </div>
         <div class="muted">Playwright обходит страницы меню, находит формы с согласием «Нажав кнопку «Отправить заявку» я даю согласие на обработку персональных данных» и проверяет, что чекбокс включается и выключается кликом. Отдельно проверяются выезжающие панели: «Заказать звонок» в хедере, осмотр и выкуп на карточке авто, заявки на сервисных страницах, франшиза, новые авто и формы на страницах акций.</div>
         <div class="row" style="margin-top: 16px">
             <span class="muted" v-if="currentBase">{{ currentBase }}</span>
@@ -754,7 +822,7 @@
         <span class="muted" v-if="formsProgress.current">{{ formsProgress.current }}</span>
     </div>
 
-    <div v-if="formsResult" class="card">
+    <div v-if="showResult('forms', formsResult)" class="card">
         <div class="summary">
             <span class="badge" :class="formsResult.ok ? 'ok' : 'fail'">
                 {{ formsResult.ok ? 'Заявки работают' : 'Есть проблемы' }}
@@ -778,11 +846,14 @@
             </div>
         </div>
     </div>
-    </template>
+    </div>
 
-    <template v-if="selectedTests.subscription">
+    <div v-if="selectedTests.subscription" class="test-block">
     <div class="card test">
-        <h2>Проверка подписки на фильтр</h2>
+        <div class="test-head">
+            <h2>Проверка подписки на фильтр</h2>
+            <button type="button" class="btn-secondary test-hide" :disabled="busy" @click="hideTest('subscription')" title="Скрыть блок теста; вернуть можно галочкой в «Запуск всех тестов»">Скрыть блок</button>
+        </div>
         <div class="muted">Playwright выбирает марку на /cars, сохраняет фильтр и открывает личную комнату, раскрывает форму «Присылать на e-mail», вводит almaz73@gmail.com, проходит капчу, отправляет подписку и проверяет статус. На почту должно прийти письмо-подтверждение.</div>
         <div class="row" style="margin-top: 16px">
             <span class="muted" v-if="currentBase">{{ currentBase }}</span>
@@ -800,7 +871,7 @@
         <span class="muted" v-if="subscriptionProgress.current">{{ subscriptionProgress.current }}</span>
     </div>
 
-    <div v-if="subscriptionResult" class="card">
+    <div v-if="showResult('subscription', subscriptionResult)" class="card">
         <div class="summary">
             <span class="badge" :class="subscriptionResult.ok ? 'ok' : 'fail'">
                 {{ subscriptionResult.ok ? 'Подписка работает' : 'Есть проблемы' }}
@@ -824,11 +895,14 @@
             </div>
         </div>
     </div>
-    </template>
+    </div>
 
-    <template v-if="selectedTests.links">
+    <div v-if="selectedTests.links" class="test-block">
     <div class="card test">
-        <h2>Проверка ссылок и изображений</h2>
+        <div class="test-head">
+            <h2>Проверка ссылок и изображений</h2>
+            <button type="button" class="btn-secondary test-hide" :disabled="busy" @click="hideTest('links')" title="Скрыть блок теста; вернуть можно галочкой в «Запуск всех тестов»">Скрыть блок</button>
+        </div>
         <div class="muted">Playwright открывает главную, /cars и случайную карточку автомобиля, прокручивает страницы и собирает внутренние ссылки и видимые изображения. Каждая внутренняя ссылка должна отвечать 200 (редиректы — предупреждение), каждое фото — загрузиться. Внешние ссылки, tel:, mailto: и якоря пропускаются.</div>
         <div class="row" style="margin-top: 16px">
             <span class="muted" v-if="currentBase">{{ currentBase }}</span>
@@ -846,7 +920,7 @@
         <span class="muted" v-if="linksProgress.current">{{ linksProgress.current }}</span>
     </div>
 
-    <div v-if="linksResult" class="card">
+    <div v-if="showResult('links', linksResult)" class="card">
         <div class="summary">
             <span class="badge" :class="linksResult.ok ? 'ok' : 'fail'">
                 {{ linksResult.ok ? 'Битых ссылок и фото нет' : 'Есть проблемы' }}
@@ -872,11 +946,14 @@
             </div>
         </div>
     </div>
-    </template>
+    </div>
 
-    <template v-if="selectedTests.catalog">
+    <div v-if="selectedTests.catalog" class="test-block">
     <div class="card test">
-        <h2>Проверка сортировки и пагинации каталога</h2>
+        <div class="test-head">
+            <h2>Проверка сортировки и пагинации каталога</h2>
+            <button type="button" class="btn-secondary test-hide" :disabled="busy" @click="hideTest('catalog')" title="Скрыть блок теста; вернуть можно галочкой в «Запуск всех тестов»">Скрыть блок</button>
+        </div>
         <div class="muted">Playwright открывает /cars и проверяет: количество авто совпадает с /api/getListCount, по умолчанию цены по возрастанию, на страницах по 20 карточек без пересечений, последняя страница содержит остаток, пейджер ссылается на /cars/1 и /cars/&lt;N-1&gt;. Затем переключает сортировку: по убыванию (цены и ссылки с priceOrder=true сохраняются на 2-й странице), без сортировки (priceOrder убирается из запроса) и обратно к возрастанию.</div>
         <div class="row" style="margin-top: 16px">
             <span class="muted" v-if="currentBase">{{ currentBase }}</span>
@@ -894,7 +971,7 @@
         <span class="muted" v-if="catalogProgress.current">{{ catalogProgress.current }}</span>
     </div>
 
-    <div v-if="catalogResult" class="card">
+    <div v-if="showResult('catalog', catalogResult)" class="card">
         <div class="summary">
             <span class="badge" :class="catalogResult.ok ? 'ok' : 'fail'">
                 {{ catalogResult.ok ? 'Каталог в порядке' : 'Есть проблемы' }}
@@ -919,11 +996,14 @@
             </div>
         </div>
     </div>
-    </template>
+    </div>
 
-    <template v-if="selectedTests.jsonld">
+    <div v-if="selectedTests.jsonld" class="test-block">
     <div class="card test">
-        <h2>Проверка микроразметки JSON-LD</h2>
+        <div class="test-head">
+            <h2>Проверка микроразметки JSON-LD</h2>
+            <button type="button" class="btn-secondary test-hide" :disabled="busy" @click="hideTest('jsonld')" title="Скрыть блок теста; вернуть можно галочкой в «Запуск всех тестов»">Скрыть блок</button>
+        </div>
         <div class="muted">Playwright читает все скрипты application/ld+json и проверяет: JSON валиден; на главной есть Organization (название совпадает с заголовком страницы, логотип и телефон — со страницей); на карточке — Product с Offer (название и цена совпадают с H1 и ценой на странице, валюта RUB) и BreadcrumbList (последовательные позиции, последний пункт ведёт на карточку); на странице бренда — BreadcrumbList, совпадающий с видимыми крошками. Домен разметки, отличный от проверяемого, — предупреждение.</div>
         <div class="row" style="margin-top: 16px">
             <span class="muted" v-if="currentBase">{{ currentBase }}</span>
@@ -941,7 +1021,7 @@
         <span class="muted" v-if="jsonldProgress.current">{{ jsonldProgress.current }}</span>
     </div>
 
-    <div v-if="jsonldResult" class="card">
+    <div v-if="showResult('jsonld', jsonldResult)" class="card">
         <div class="summary">
             <span class="badge" :class="jsonldResult.ok ? 'ok' : 'fail'">
                 {{ jsonldResult.ok ? 'Разметка корректна' : 'Есть проблемы' }}
@@ -965,11 +1045,14 @@
             </div>
         </div>
     </div>
-    </template>
+    </div>
 
-    <template v-if="selectedTests.perf">
+    <div v-if="selectedTests.perf" class="test-block">
     <div class="card test">
-        <h2>Проверка производительности</h2>
+        <div class="test-head">
+            <h2>Проверка производительности</h2>
+            <button type="button" class="btn-secondary test-hide" :disabled="busy" @click="hideTest('perf')" title="Скрыть блок теста; вернуть можно галочкой в «Запуск всех тестов»">Скрыть блок</button>
+        </div>
         <div class="muted">Playwright открывает главную, /cars и случайную карточку в чистом контексте (без кэша) и замеряет TTFB, LCP, число HTTP-запросов и вес страницы (transfer size). Пороги мягкие — при превышении шаг помечается предупреждением, но тест остаётся успешным: TTFB &gt; 1500 мс, LCP &gt; 3500 мс, запросов &gt; 200, вес &gt; 4,5 МБ.</div>
         <div class="row" style="margin-top: 16px">
             <span class="muted" v-if="currentBase">{{ currentBase }}</span>
@@ -987,7 +1070,7 @@
         <span class="muted" v-if="perfProgress.current">{{ perfProgress.current }}</span>
     </div>
 
-    <div v-if="perfResult" class="card">
+    <div v-if="showResult('perf', perfResult)" class="card">
         <div class="summary">
             <span class="badge" :class="perfResult.ok ? (perfResult.warnings ? 'warn' : 'ok') : 'fail'">
                 {{ perfResult.ok ? (perfResult.warnings ? 'Есть предупреждения' : 'Метрики в норме') : 'Есть проблемы' }}
@@ -1011,7 +1094,7 @@
             </div>
         </div>
     </div>
-    </template>
+    </div>
 
     <div v-if="!result && !filterResult && !carsFilterResult && !bannersResult && !formsResult && !subscriptionResult && !apiResult && !cardResult && !cityResult && !feedsResult && !seoResult && !redirectsResult && !mobileResult && !validationResult && !linksResult && !catalogResult && !jsonldResult && !perfResult && !running && !filterRunning && !carsFilterRunning && !bannersRunning && !formsRunning && !subscriptionRunning && !apiRunning && !cardRunning && !cityRunning && !feedsRunning && !seoRunning && !redirectsRunning && !mobileRunning && !validationRunning && !linksRunning && !catalogRunning && !jsonldRunning && !perfRunning && !batchRunning" class="card empty">
         Отметьте тесты в разделе «Запуск всех тестов» и нажмите «Запустить» — или запустите отдельную проверку.

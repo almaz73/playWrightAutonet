@@ -38,7 +38,7 @@ const loadSelectedTests = () => {
 createApp({
     setup() {
         const environments = ref([])
-        const environment = ref('local')
+        const environment = ref('prod')
         const running = ref(false)
         const result = ref(null)
         const error = ref('')
@@ -177,6 +177,10 @@ createApp({
         const clearAllTests = () => {
             for (const test of TEST_DEFS) selectedTests.value[test.key] = false
         }
+        const hideTest = (key) => {
+            if (busy.value) return
+            selectedTests.value[key] = false
+        }
 
         // пояснение к бейджу «Внимание» / «Ошибка»: как должно быть по этому шагу
         const badgeTitle = (step) => {
@@ -185,6 +189,51 @@ createApp({
             if (!step.ok) return `Ожидается: ${step.expected}`
             return null
         }
+
+        const resultRefs = {
+            api: apiResult,
+            card: cardResult,
+            city: cityResult,
+            feeds: feedsResult,
+            seo: seoResult,
+            redirects: redirectsResult,
+            mobile: mobileResult,
+            validation: validationResult,
+            availability: result,
+            filter: filterResult,
+            carsFilter: carsFilterResult,
+            banners: bannersResult,
+            forms: formsResult,
+            subscription: subscriptionResult,
+            links: linksResult,
+            catalog: catalogResult,
+            jsonld: jsonldResult,
+            perf: perfResult,
+        }
+        const resultFor = (key) => resultRefs[key]?.value || null
+        const resultStatus = (key, value) => {
+            const res = value || resultFor(key)
+            if (!res) return null
+            if (!res.ok) return 'fail'
+            return res.warnings > 0 ? 'warn' : 'ok'
+        }
+        const testStatus = computed(() => Object.fromEntries(TEST_DEFS.map((test) => [test.key, resultStatus(test.key)])))
+
+        // показ только оранжевых или только красных карточек; повторный клик возвращает все
+        const resultView = ref('all')
+        const showResult = (key, value) => {
+            const res = value || resultFor(key)
+            if (!res) return false
+            return resultView.value === 'all' || resultStatus(key, res) === resultView.value
+        }
+        const canShowWarn = computed(() => !busy.value && TEST_DEFS.some((test) => resultStatus(test.key) === 'warn'))
+        const canShowFail = computed(() => !busy.value && TEST_DEFS.some((test) => resultStatus(test.key) === 'fail'))
+        const toggleResultView = (mode) => {
+            resultView.value = resultView.value === mode ? 'all' : mode
+        }
+        watch(busy, (isBusy, wasBusy) => {
+            if (isBusy && !wasBusy) resultView.value = 'all'
+        })
         const progressText = computed(() => {
             const state = progress.value
             if (state.phase === 'starting' || state.phase === 'discovering') return 'Читаем меню на главной…'
@@ -1018,7 +1067,14 @@ createApp({
             noTestsSelected,
             selectAllTests,
             clearAllTests,
+            hideTest,
             badgeTitle,
+            testStatus,
+            resultView,
+            showResult,
+            canShowWarn,
+            canShowFail,
+            toggleResultView,
             batchRunning,
             batchCurrent,
             batchProgressText,
